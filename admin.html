@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة إدارة مشواري - التحكم الشامل</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --primary: #ff6b00;
+            --dark: #1e272e;
+            --light: #f5f6fa;
+            --success: #2ed573;
+            --danger: #ff4757;
+            --warning: #ffa502;
+        }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; margin: 0; padding: 0; }
+        body { background: var(--light); color: var(--dark); }
+
+        header {
+            background: var(--dark); color: #fff; padding: 14px 18px;
+            display: flex; justify-content: space-between; align-items: center;
+            position: sticky; top: 0; z-index: 1200;
+        }
+        header h1 { font-size: 18px; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+        .menu-btn {
+            background: rgba(255,255,255,0.1); border: none; color: #fff;
+            width: 36px; height: 36px; border-radius: 8px; font-size: 20px; cursor: pointer;
+        }
+
+        /* القائمة الجانبية */
+        .sidebar-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 2500;
+            display: none; opacity: 0; transition: 0.25s;
+        }
+        .sidebar-overlay.active { display: block; opacity: 1; }
+        .sidebar {
+            position: fixed; top: 0; right: -290px; width: 280px; height: 100%;
+            background: #fff; z-index: 2501; transition: 0.3s; display: flex; flex-direction: column;
+            box-shadow: -6px 0 20px rgba(0,0,0,0.25);
+        }
+        .sidebar.open { right: 0; }
+        .sidebar-header { background: var(--dark); color: #fff; padding: 20px; text-align: center; }
+        .sidebar-header h3 { color: var(--primary); margin-bottom: 4px; }
+        .sidebar-menu { list-style: none; padding: 8px 0; flex: 1; overflow-y: auto; }
+        .sidebar-menu li {
+            padding: 13px 20px; border-bottom: 1px solid #f0f0f0;
+            cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px;
+        }
+        .sidebar-menu li:hover { background: #fff5ed; color: var(--primary); }
+
+        .container { padding: 15px; max-width: 1200px; margin: auto; }
+        .section { display: none; }
+        .section.active { display: block; }
+
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+            gap: 12px; margin-bottom: 16px;
+        }
+        .stat-card {
+            background: #fff; padding: 15px; border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05); text-align: center;
+            border-bottom: 4px solid var(--primary);
+        }
+        .stat-card h3 { font-size: 13px; color: #777; }
+        .stat-card p { font-size: 21px; font-weight: 800; margin-top: 5px; }
+
+        .card {
+            background: #fff; padding: 15px; border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 15px;
+        }
+        .card-header {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px; gap: 10px; flex-wrap: wrap;
+        }
+        .clickable-order, .clickable-entity { cursor: pointer; transition: 0.15s; border-right: 4px solid var(--primary); }
+        .clickable-order:hover, .clickable-entity:hover { background: #fffaf5; }
+
+        .trip-timeline-banner {
+            background: #fff5ed; border: 1px solid var(--primary); border-radius: 10px;
+            padding: 12px; margin-bottom: 12px; font-size: 13px; display: none;
+        }
+
+        .badge {
+            padding: 4px 10px; border-radius: 20px; font-size: 12px; color: #fff; font-weight: bold;
+        }
+        .bg-pending { background: var(--warning); color: #1e272e; }
+        .bg-active { background: var(--success); color: #1e272e; }
+        .bg-banned { background: var(--danger); }
+        .bg-role-client { background: #3742fa; }
+        .bg-role-driver { background: var(--primary); }
+
+        .btn {
+            padding: 7px 13px; border: none; border-radius: 6px; cursor: pointer;
+            font-weight: 700; font-size: 13px; color: #fff; margin-left: 5px; margin-top: 4px;
+        }
+        .btn-success { background: var(--success); color: #1e272e; }
+        .btn-danger { background: var(--danger); }
+        .btn-primary { background: var(--primary); }
+        .btn-dark { background: var(--dark); }
+        .btn-warning { background: var(--warning); color: #1e272e; }
+
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-weight: 700; margin-bottom: 5px; font-size: 14px; }
+        .form-group input, .form-group select {
+            width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; background: #fff;
+        }
+
+        #liveMap { height: 560px; border-radius: 12px; margin-top: 10px; z-index: 1; }
+        .gps-telemetry-bar {
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+            gap: 8px; font-size: 12px; color: #555; background: #f8f9fb;
+            padding: 8px 12px; border-radius: 8px; margin-top: 8px; border: 1px solid #eceff4;
+        }
+        .docs-preview { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+        .docs-preview img { width: 120px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid #ccc; cursor: pointer; }
+
+        .topup-row {
+            display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap;
+        }
+        .topup-row input {
+            width: 130px; padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px;
+        }
+
+        .users-toolbar {
+            display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;
+        }
+        .users-toolbar input, .users-toolbar select {
+            padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 13px; background: #fff;
+        }
+        .users-toolbar input { flex: 1; min-width: 200px; }
+        .table-responsive { width: 100%; overflow-x: auto; }
+        .users-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .users-table th, .users-table td {
+            padding: 10px 10px; border-bottom: 1px solid #eceff4; text-align: right; white-space: nowrap;
+        }
+        .users-table th { background: #f8f9fb; font-weight: 800; color: var(--dark); }
+        .users-table tr:hover { background: #fffaf5; }
+
+        .reset-danger-box {
+            background: #fff5f5;
+            border: 1.5px solid var(--danger);
+            border-radius: 12px;
+            padding: 16px;
+            margin-top: 16px;
+        }
+
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 3500;
+            display: none; justify-content: center; align-items: center; padding: 16px;
+        }
+        .modal-content {
+            background: #fff; width: 100%; max-width: 440px; border-radius: 14px; padding: 20px;
+            max-height: 88vh; overflow-y: auto;
+        }
+        .profile-row {
+            padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px;
+            display: flex; justify-content: space-between; gap: 10px;
+        }
+
+        #loginOverlay {
+            position: fixed; inset: 0; background: var(--dark); z-index: 9999;
+            display: flex; justify-content: center; align-items: center; padding: 20px;
+        }
+        .login-box { background: #fff; padding: 25px; border-radius: 15px; width: 100%; max-width: 380px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="loginOverlay">
+        <div class="login-box">
+            <h2 style="color:var(--primary); margin-bottom:10px;">إدارة مشواري 🛵🛺</h2>
+            <p style="font-size:13px; color:#666; margin-bottom:15px;">أدخل كلمة مرور الإدارة للمتابعة</p>
+            <div class="form-group">
+                <input type="password" id="adminPassInput" placeholder="كلمة المرور (الافتراضية: 123456)">
+            </div>
+            <button class="btn btn-primary" style="width:100%; padding:12px;" onclick="checkAdminLogin()">دخول لوحة التحكم</button>
+        </div>
+    </div>
+
+    <!-- القائمة الجانبية -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h3>🛵 مشواري</h3>
+            <small style="color:#ccc;">القائمة الرئيسية للإدارة</small>
+        </div>
+        <ul class="sidebar-menu">
+            <li onclick="selectNavSection('dashboard')">🗺️ الخريطة الحية</li>
+            <li onclick="selectNavSection('controlPanel')">📊 لوحة التحكم</li>
+            <li onclick="selectNavSection('orders')">📦 الطلبات المباشرة</li>
+            <li onclick="selectNavSection('deposits')">💳 طلبات الشحن والسحب</li>
+            <li onclick="selectNavSection('drivers')">🛵 إدارة السائقين</li>
+            <li onclick="selectNavSection('customers')">👤 العملاء</li>
+            <li onclick="selectNavSection('users')">👥 المستخدمون (جدول شامل)</li>
+            <li onclick="selectNavSection('settings')">⚙️ التسعير والإعدادات</li>
+            <li onclick="selectNavSection('resetSection')" style="color:var(--danger);">🔄 تهيئة البرنامج بالكامل</li>
+            <li onclick="logoutAdmin()" style="color:var(--danger);">🚪 تسجيل خروج</li>
+        </ul>
+    </div>
+
+    <header>
+        <h1>
+            <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+            🛵 مشواري | لوحة الإدارة
+        </h1>
+    </header>
+
+    <!-- نافذة الملف الشخصي للعميل أو السائق -->
+    <div class="modal" id="profileViewModal">
+        <div class="modal-content">
+            <div class="card-header">
+                <strong id="profileViewTitle">الملف الشخصي</strong>
+                <button class="btn btn-dark" onclick="closeProfileModal()">✕</button>
+            </div>
+            <div id="profileViewBody"></div>
+            <div id="profileViewActions" style="margin-top:14px;"></div>
+        </div>
+    </div>
+
+    <!-- نافذة تعديل العميل أو السائق -->
+    <div class="modal" id="editEntityModal">
+        <div class="modal-content">
+            <div class="card-header">
+                <strong id="editModalTitle">تعديل البيانات</strong>
+                <button class="btn btn-dark" onclick="closeEditModal()">✕</button>
+            </div>
+            <input type="hidden" id="editEntityType">
+            <input type="hidden" id="editEntityKey">
+            <div class="form-group">
+                <label>الاسم</label>
+                <input type="text" id="editName">
+            </div>
+            <div class="form-group">
+                <label>رقم الهاتف</label>
+                <input type="text" id="editPhone">
+            </div>
+            <div class="form-group">
+                <label>الرقم السري</label>
+                <input type="text" id="editPassword">
+            </div>
+            <div class="form-group" id="editAddressGroup">
+                <label>العنوان</label>
+                <input type="text" id="editAddress">
+            </div>
+            <div class="form-group" id="editVehicleGroup" style="display:none;">
+                <label>نوع المركبة</label>
+                <select id="editVehicleType">
+                    <option value="moto">موتوسيكل 🛵</option>
+                    <option value="tuktuk">توكتك 🛺</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>رصيد المحفظة (ج.م)</label>
+                <input type="number" id="editWallet">
+            </div>
+            <button class="btn btn-success" style="width:100%; padding:10px;" onclick="saveEntityEdit()">💾 حفظ التعديلات</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- الصفحة الرئيسية: الخريطة فقط بتفاصيلها -->
+        <div id="dashboard" class="section active">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <strong>🗺️ خريطة مشواري الحية (محاكاة GPS لحظية)</strong>
+                        <small style="display:block; color:#666;">🛵 / 🛺 سائقون • 👤 عملاء • 🟢 استلام / 🔴 توصيل ومسار الرحلة</small>
+                    </div>
+                    <div>
+                        <button class="btn btn-success" onclick="refreshAdminGPS()">📡 تدقيق GPS</button>
+                        <button class="btn btn-dark" onclick="clearOrderRoute()">إظهار الكل</button>
+                        <button class="btn btn-primary" onclick="exportCSV()">📥 تصدير CSV</button>
+                    </div>
+                </div>
+
+                <div class="trip-timeline-banner" id="selectedTripDetails"></div>
+                <div id="liveMap"></div>
+                <div class="gps-telemetry-bar">
+                    <span id="adminGpsStatus">📡 محاكاة GPS نشطة (تحديث فوري من Firebase)</span>
+                    <span id="adminLiveCounts">0 سائق • 0 عميل • 0 رحلة نشطة</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- قسم لوحة التحكم والإحصائيات -->
+        <div id="controlPanel" class="section">
+            <div class="card">
+                <div class="card-header">
+                    <strong>📊 لوحة التحكم والإحصائيات الشاملة</strong>
+                    <button class="btn btn-primary" onclick="selectNavSection('dashboard')">🗺️ فتح الخريطة</button>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h3>إجمالي الطلبات</h3>
+                        <p id="statTotalOrders">0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>إجمالي دخل الرحلات</h3>
+                        <p id="statTotalRevenue">0 ج.م</p>
+                    </div>
+                    <div class="stat-card" style="border-color: var(--success);">
+                        <h3>صافي أرباح التطبيق</h3>
+                        <p id="statAppProfit" style="color: var(--success);">0 ج.م</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>السائقون النشطون</h3>
+                        <p id="statActiveDrivers">0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>عدد العملاء</h3>
+                        <p id="statTotalCustomers">0</p>
+                    </div>
+                    <div class="stat-card" style="border-color: var(--warning);">
+                        <h3>طلبات الشحن والسحب</h3>
+                        <p id="statPendingDeposits">0</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="orders" class="section">
+            <div id="ordersList">جاري تحميل الطلبات...</div>
+        </div>
+
+        <div id="deposits" class="section">
+            <div class="card">
+                <div class="card-header"><strong>👤 طلبات شحن محافظ العملاء</strong></div>
+                <div id="depositsList">جاري تحميل طلبات شحن العملاء...</div>
+            </div>
+            <div class="card">
+                <div class="card-header"><strong>🛵 طلبات إيداع محافظ الكباتن</strong></div>
+                <div id="driverDepositsList">جاري تحميل طلبات إيداع الكباتن...</div>
+            </div>
+            <div class="card">
+                <div class="card-header"><strong>💸 طلبات سحب أرباح الكباتن</strong></div>
+                <div id="driverWithdrawsList">جاري تحميل طلبات سحب الكباتن...</div>
+            </div>
+        </div>
+
+        <div id="drivers" class="section">
+            <div id="driversList">جاري تحميل بيانات السائقين...</div>
+        </div>
+
+        <div id="customers" class="section">
+            <div id="customersList">جاري تحميل بيانات العملاء...</div>
+        </div>
+
+        <!-- جدول المستخدمين التفصيلي (العملاء والسائقون) -->
+        <div id="users" class="section">
+            <div class="card">
+                <div class="card-header">
+                    <strong>👥 جدول المستخدمين التفصيلي (العملاء والسائقون)</strong>
+                    <span id="usersTableCount" style="font-size:12px; color:#666; font-weight:700;">0 مستخدم</span>
+                </div>
+
+                <div class="users-toolbar">
+                    <select id="usersRoleFilter" onchange="renderUsersTable()">
+                        <option value="all">الكل (عملاء + سائقون)</option>
+                        <option value="client">العملاء فقط</option>
+                        <option value="driver">السائقون فقط</option>
+                    </select>
+                    <input type="text" id="usersSearchInput" placeholder="ابحث بالاسم أو رقم الهاتف..." oninput="renderUsersTable()">
+                </div>
+
+                <div class="table-responsive">
+                    <table class="users-table">
+                        <thead>
+                            <tr>
+                                <th>الاسم</th>
+                                <th>النوع</th>
+                                <th>رقم الهاتف</th>
+                                <th>الرقم السري</th>
+                                <th>المحفظة</th>
+                                <th>الحالة</th>
+                                <th>الخريطة</th>
+                                <th>تعطيل / تفعيل</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <tr><td colspan="8" style="text-align:center;">جاري تحميل المستخدمين...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="settings" class="section">
+            <div class="card">
+                <div class="card-header"><strong>💰 ضبط أسعار الكيلومتر والعمولة والتواصل</strong></div>
+                <div class="form-group">
+                    <label>سعر فتح العداد - موتوسيكل 🛵 (ج.م)</label>
+                    <input type="number" id="motoBase" value="10">
+                </div>
+                <div class="form-group">
+                    <label>سعر الكيلومتر - موتوسيكل 🛵 (ج.م)</label>
+                    <input type="number" id="motoKm" value="4">
+                </div>
+                <div class="form-group">
+                    <label>سعر فتح العداد - توكتك 🛺 (ج.م)</label>
+                    <input type="number" id="tuktukBase" value="15">
+                </div>
+                <div class="form-group">
+                    <label>سعر الكيلومتر - توكتك 🛺 (ج.م)</label>
+                    <input type="number" id="tuktukKm" value="6">
+                </div>
+                <div class="form-group">
+                    <label>نسبة عمولة التطبيق من كل رحلة (%)</label>
+                    <input type="number" id="appCommission" value="15">
+                </div>
+                <div class="form-group">
+                    <label>رقم الإيداع المعتمد لشحن محفظة العميل</label>
+                    <input type="text" id="depositNumber" placeholder="مثال: 010xxxxxxxx">
+                </div>
+                <div class="form-group">
+                    <label>رقم الواتساب للتواصل مع العملاء</label>
+                    <input type="text" id="adminWhatsapp" placeholder="مثال: 2010xxxxxxxx">
+                </div>
+                <div class="form-group">
+                    <label>تغيير كلمة مرور لوحة الإدارة</label>
+                    <input type="text" id="newAdminPass" value="123456">
+                </div>
+                <div class="form-group">
+                    <label>رقم سري تهيئة البرنامج (الافتراضي: 1991)</label>
+                    <input type="text" id="resetPinSetting" value="1991">
+                </div>
+                <button class="btn btn-success" style="width:100%; padding:12px;" onclick="saveSettings()">💾 حفظ الإعدادات وتطبيقها فوراً</button>
+            </div>
+        </div>
+
+        <!-- خانة تهيئة البرنامج بالكامل -->
+        <div id="resetSection" class="section">
+            <div class="card">
+                <div class="card-header">
+                    <strong style="color:var(--danger);">🔄 تهيئة البرنامج بالكامل (إعادة ضبط المصنع)</strong>
+                </div>
+
+                > ⚠️ **تحذير خطير: حذف نهائي وشامل لبيانات النظام**
+                > هذه العملية ستقوم بمسح جميع الطلبات (`orders`)، طلبات الشحن والسحب (`depositRequests` / `driverDepositRequests` / `driverWithdrawRequests`)، حسابات العملاء (`customers`)، حسابات السائقين (`drivers`)، والبيانات المحلية ليعود البرنامج كأنه جديد تماماً. لا يمكن التراجع عن هذا الإجراء بعد تنفيذه.
+
+                <div class="reset-danger-box">
+                    <div class="form-group">
+                        <label style="color:var(--danger);">أدخل الرقم السري للتهيئة (الرقم السري: 1991)</label>
+                        <input type="password" id="factoryResetPinInput" placeholder="أدخل الرقم السري 1991">
+                    </div>
+                    <button class="btn btn-danger" style="width:100%; padding:12px; font-size:14px;" onclick="executeFactoryReset()">
+                        ⚠️ تأكيد تهيئة البرنامج بالكامل وحذف البيانات
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, update, set, remove, get, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            databaseURL: "https://meshwary-7037d-default-rtdb.europe-west1.firebasedatabase.app"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        function playAdminBeep() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(740, ctx.currentTime);
+                gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.28);
+            } catch (_) {}
+        }
+
+        let custPendingCount = 0;
+        let drvDepPendingCount = 0;
+        let drvWithPendingCount = 0;
+
+        function updateTotalPendingBadge() {
+            const el = document.getElementById('statPendingDeposits');
+            if (el) {
+                el.innerText = custPendingCount + drvDepPendingCount + drvWithPendingCount;
+            }
+        }
+
+        let adminPassword = localStorage.getItem('meshwary_admin_pass') || "123456";
+        let resetPinCode = localStorage.getItem('meshwary_reset_pin') || "1991";
+        let currentCommission = 15;
+        let allOrdersData = {};
+        let allCustomersData = {};
+        let allDriversData = {};
+        let activeInspectedOrderId = null;
+        let followedMarkerKey = null;
+
+        const map = L.map('liveMap').setView([28.1099, 30.7503], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+        let driversLayer = L.layerGroup().addTo(map);
+        let customersLayer = L.layerGroup().addTo(map);
+        let routeLayer = L.layerGroup().addTo(map);
+
+        window.checkAdminLogin = () => {
+            const val = document.getElementById('adminPassInput').value;
+            if (val === adminPassword) {
+                document.getElementById('loginOverlay').style.display = 'none';
+                setTimeout(() => map.invalidateSize(), 250);
+                refreshAdminGPS();
+            } else {
+                alert("كلمة المرور غير صحيحة!");
+            }
+        };
+
+        window.logoutAdmin = () => location.reload();
+
+        window.toggleSidebar = () => {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('sidebarOverlay').classList.toggle('active');
+        };
+
+        window.selectNavSection = (tabId) => {
+            toggleSidebar();
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            if (tabId === 'dashboard') {
+                setTimeout(() => map.invalidateSize(), 200);
+                renderMapMarkers();
+            } else if (tabId === 'users') {
+                renderUsersTable();
+            }
+        };
+
+        window.executeFactoryReset = async () => {
+            const enteredPin = (document.getElementById('factoryResetPinInput')?.value || '').trim();
+            const expectedPin = String(resetPinCode || '1991').trim();
+
+            if (!enteredPin) {
+                return alert("⚠️ تحذير: يرجى إدخال الرقم السري للتهيئة أولاً.");
+            }
+            if (enteredPin !== expectedPin) {
+                return alert("❌ الرقم السري للتهيئة غير صحيح! تم إلغاء العملية.");
+            }
+
+            const firstConfirm = confirm("⚠️ تحذير نهائي: سيتم مسح جميع الطلبات والعملاء والسائقين وطلبات الشحن والسحب ليصبح البرنامج كأنه جديد تماماً. هل أنت متأكد؟");
+            if (!firstConfirm) return;
+
+            const secondConfirm = confirm("🚨 تأكيد أخير: هذا الإجراء لا يمكن التراجع عنه. اضغط موافق لتهيئة البرنامج الآن.");
+            if (!secondConfirm) return;
+
+            try {
+                await Promise.all([
+                    remove(ref(db, 'orders')),
+                    remove(ref(db, 'customers')),
+                    remove(ref(db, 'drivers')),
+                    remove(ref(db, 'depositRequests')),
+                    remove(ref(db, 'driverDepositRequests')),
+                    remove(ref(db, 'driverWithdrawRequests'))
+                ]);
+
+                ['meshwary_client', 'meshwary_active_order', 'meshwary_driver_phone', 'meshwary_rejected'].forEach(k => {
+                    localStorage.removeItem(k);
+                });
+
+                allOrdersData = {};
+                allCustomersData = {};
+                allDriversData = {};
+                activeInspectedOrderId = null;
+                followedMarkerKey = null;
+                document.getElementById('factoryResetPinInput').value = '';
+                clearOrderRoute();
+                renderMapMarkers();
+                renderUsersTable();
+                refreshDashboardStats();
+
+                alert("✅ تم تهيئة البرنامج بالكامل بنجاح وعاد النظام كأنه جديد.");
+            } catch (err) {
+                alert("حدث خطأ أثناء تهيئة البيانات: " + (err?.message || err));
+            }
+        };
+
+        window.refreshAdminGPS = () => {
+            const statusEl = document.getElementById('adminGpsStatus');
+            if (statusEl) statusEl.innerText = '📡 جاري تدقيق GPS...';
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const acc = Math.round(pos.coords.accuracy || 25);
+                        if (statusEl) {
+                            statusEl.innerText = `📡 GPS مدقق (دقة ±${acc} م) • محاكاة لحظية مفعّلة`;
+                        }
+                    },
+                    () => {
+                        if (statusEl) statusEl.innerText = '📡 محاكاة GPS اللحظية نشطة عبر قاعدة البيانات';
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            }
+            renderMapMarkers();
+        };
+
+        function formatTime(ts) {
+            if (!ts) return 'غير محدد';
+            return new Date(Number(ts)).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function renderOrderRoute(order) {
+            routeLayer.clearLayers();
+            const banner = document.getElementById('selectedTripDetails');
+
+            if (!order || !order.pickup?.lat || !order.dropoff?.lat) {
+                banner.style.display = 'none';
+                return;
+            }
+
+            const pLatLng = [Number(order.pickup.lat), Number(order.pickup.lng)];
+            const dLatLng = [Number(order.dropoff.lat), Number(order.dropoff.lng)];
+            const points = [pLatLng];
+
+            const startIcon = L.divIcon({ html: '<div style="font-size:26px;">🟢</div>', className: '' });
+            const endIcon = L.divIcon({ html: '<div style="font-size:26px;">🔴</div>', className: '' });
+
+            L.marker(pLatLng, { icon: startIcon }).addTo(routeLayer).bindPopup(`<b>🟢 نقطة الاستلام</b><br>${order.pickup.address || ''}`);
+            L.marker(dLatLng, { icon: endIcon }).addTo(routeLayer).bindPopup(`<b>🔴 نقطة التوصيل</b><br>${order.dropoff.address || ''}`);
+
+            if (order.driverId && allDriversData[order.driverId]?.lat != null && allDriversData[order.driverId]?.lng != null) {
+                const drvLoc = [Number(allDriversData[order.driverId].lat), Number(allDriversData[order.driverId].lng)];
+                points.push(drvLoc);
+                const drvRouteIcon = L.divIcon({ html: '<div style="font-size:28px; filter:drop-shadow(0 0 5px #ff6b00);">🛵</div>', className: '' });
+                L.marker(drvLoc, { icon: drvRouteIcon }).addTo(routeLayer).bindPopup(`<b>🛵 موقع السائق الآن</b><br>${order.driverName || ''}`);
+            }
+
+            points.push(dLatLng);
+
+            const line = L.polyline(points, { color: '#ff6b00', weight: 4, dashArray: '8, 8' }).addTo(routeLayer);
+            map.fitBounds(line.getBounds(), { padding: [40, 40] });
+
+            const startTimeStr = formatTime(order.startedAt || order.acceptedAt || order.createdAt);
+            const endTimeStr = order.completedAt
+                ? formatTime(order.completedAt)
+                : (order.status === 'completed' ? 'مكتملة' : 'لم تنتهِ بعد');
+
+            banner.style.display = 'block';
+            banner.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <strong>🧭 محاكاة الرحلة: ${order.customerName || 'عميل'} (${order.vehicleType === 'tuktuk' ? '🛺 توكتك' : '🛵 موتوسيكل'})</strong>
+                    <span class="badge ${order.status === 'completed' ? 'bg-active' : 'bg-pending'}">${order.status}</span>
+                </div>
+                <div style="margin-top:6px; display:flex; gap:16px; flex-wrap:wrap;">
+                    <span>🟢 الاستلام: <b>${order.pickup.address || (pLatLng[0].toFixed(4) + ', ' + pLatLng[1].toFixed(4))}</b></span>
+                    <span>🔴 التوصيل: <b>${order.dropoff.address || (dLatLng[0].toFixed(4) + ', ' + dLatLng[1].toFixed(4))}</b></span>
+                </div>
+                <div style="margin-top:6px; display:flex; gap:16px; flex-wrap:wrap;">
+                    <span>⏱️ وقت البدء: <b>${startTimeStr}</b></span>
+                    <span>🏁 وقت النهاية: <b>${endTimeStr}</b></span>
+                    <span>💰 السعر: <b>${order.price || 0} ج.م</b></span>
+                </div>
+            `;
+        }
+
+        window.openOrderOnMap = (orderId) => {
+            activeInspectedOrderId = orderId;
+            followedMarkerKey = null;
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.getElementById('dashboard').classList.add('active');
+            setTimeout(() => {
+                map.invalidateSize();
+                renderOrderRoute(allOrdersData[orderId]);
+            }, 200);
+        };
+
+        window.focusEntityOnLiveMap = (type, key) => {
+            followedMarkerKey = `${type}:${key}`;
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.getElementById('dashboard').classList.add('active');
+            setTimeout(() => {
+                map.invalidateSize();
+                renderMapMarkers(true);
+            }, 200);
+        };
+
+        window.clearOrderRoute = () => {
+            activeInspectedOrderId = null;
+            followedMarkerKey = null;
+            routeLayer.clearLayers();
+            document.getElementById('selectedTripDetails').style.display = 'none';
+            map.setView([28.1099, 30.7503], 13);
+        };
+
+        function renderMapMarkers(forcePanToFollowed = false) {
+            driversLayer.clearLayers();
+            customersLayer.clearLayers();
+
+            let plottedDrivers = 0;
+            let plottedCustomers = 0;
+            const activeOrdersCount = Object.values(allOrdersData).filter(o => o && ['pending', 'accepted', 'started'].includes(o.status)).length;
+
+            Object.keys(allDriversData).forEach(id => {
+                const d = allDriversData[id];
+                if (d.status !== 'banned' && d.lat != null && d.lng != null) {
+                    plottedDrivers++;
+                    const lat = Number(d.lat);
+                    const lng = Number(d.lng);
+                    const iconText = d.vehicleType === 'tuktuk' ? '🛺' : '🛵';
+                    const isFollowed = followedMarkerKey === `driver:${id}`;
+                    const icon = L.divIcon({
+                        html: `<div style="font-size:${isFollowed ? '32px' : '26px'}; ${isFollowed ? 'filter:drop-shadow(0 0 6px #2ed573);' : ''}">${iconText}</div>`,
+                        className: ''
+                    });
+
+                    L.marker([lat, lng], { icon }).addTo(driversLayer)
+                        .bindPopup(`<b>${iconText} ${d.name || 'سائق'}</b><br>هاتف: ${d.phone || ''}<br>دقة GPS: ±${d.accuracy || '--'} م<br>رصيد: ${Number(d.wallet || 0)} ج.م<br><button onclick="window.openProfileView('driver', '${id}')" style="margin-top:4px;background:#ff6b00;color:#fff;border:none;padding:3px 8px;border-radius:5px;cursor:pointer;">عرض الملف الشخصي</button>`);
+
+                    const accRadius = Math.min(Math.max(Number(d.accuracy) || 90, 50), 800);
+                    L.circle([lat, lng], {
+                        radius: accRadius,
+                        color: '#ff6b00',
+                        fillColor: '#ff6b00',
+                        fillOpacity: 0.07,
+                        weight: 1.2
+                    }).addTo(driversLayer);
+
+                    if (isFollowed && forcePanToFollowed) {
+                        map.setView([lat, lng], 16, { animate: true });
+                    }
+                }
+            });
+
+            Object.keys(allCustomersData).forEach(phone => {
+                const c = allCustomersData[phone];
+                let loc = c.lastLocation || c.location;
+                if (!loc) {
+                    const activeOrder = Object.values(allOrdersData).find(o => o.customerPhone === phone && o.pickup?.lat && o.pickup?.lng);
+                    if (activeOrder) loc = activeOrder.pickup;
+                }
+                if (loc && loc.lat != null && loc.lng != null) {
+                    plottedCustomers++;
+                    const lat = Number(loc.lat);
+                    const lng = Number(loc.lng);
+                    const isFollowed = followedMarkerKey === `customer:${phone}`;
+                    const cIcon = L.divIcon({
+                        html: `<div style="font-size:${isFollowed ? '30px' : '24px'}; ${isFollowed ? 'filter:drop-shadow(0 0 6px #3742fa);' : ''}">👤</div>`,
+                        className: ''
+                    });
+                    L.marker([lat, lng], { icon: cIcon }).addTo(customersLayer)
+                        .bindPopup(`<b>👤 عميل: ${c.name || ''}</b><br>هاتف: ${phone}<br>رصيد: ${Number(c.wallet || 0)} ج.م<br><button onclick="window.openProfileView('customer', '${phone}')" style="margin-top:4px;background:#1e272e;color:#fff;border:none;padding:3px 8px;border-radius:5px;cursor:pointer;">عرض الملف الشخصي</button>`);
+
+                    if (isFollowed && forcePanToFollowed) {
+                        map.setView([lat, lng], 16, { animate: true });
+                    }
+                }
+            });
+
+            const countsEl = document.getElementById('adminLiveCounts');
+            if (countsEl) {
+                countsEl.innerText = `${plottedDrivers} سائق • ${plottedCustomers} عميل • ${activeOrdersCount} رحلة نشطة`;
+            }
+
+            if (activeInspectedOrderId && allOrdersData[activeInspectedOrderId]) {
+                renderOrderRoute(allOrdersData[activeInspectedOrderId]);
+            }
+        }
+
+        function refreshDashboardStats() {
+            const orders = Object.values(allOrdersData);
+            const totalOrders = orders.length;
+            const totalRev = orders.filter(o => o.status === 'completed').reduce((sum, o) => sum + Number(o.price || 0), 0);
+            const activeDrivers = Object.values(allDriversData).filter(d => d.status === 'approved').length;
+            const totalCustomers = Object.keys(allCustomersData).length;
+
+            document.getElementById('statTotalOrders').innerText = totalOrders;
+            document.getElementById('statTotalRevenue').innerText = totalRev.toFixed(1) + ' ج.م';
+            document.getElementById('statAppProfit').innerText = ((totalRev * currentCommission) / 100).toFixed(1) + ' ج.م';
+            document.getElementById('statActiveDrivers').innerText = activeDrivers;
+            document.getElementById('statTotalCustomers').innerText = totalCustomers;
+            updateTotalPendingBadge();
+        }
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('usersTableBody');
+            if (!tbody) return;
+
+            const roleFilter = document.getElementById('usersRoleFilter')?.value || 'all';
+            const query = (document.getElementById('usersSearchInput')?.value || '').trim().toLowerCase();
+
+            const list = [];
+
+            if (roleFilter === 'all' || roleFilter === 'client') {
+                Object.keys(allCustomersData).forEach(phone => {
+                    const c = allCustomersData[phone] || {};
+                    const isDisabled = Boolean(c.banned);
+                    list.push({
+                        type: 'client',
+                        key: phone,
+                        name: c.name || 'عميل',
+                        roleLabel: 'عميل',
+                        roleBadge: 'bg-role-client',
+                        phone: c.phone || phone,
+                        password: c.password || '-',
+                        wallet: Number(c.wallet || 0),
+                        isDisabled,
+                        statusLabel: isDisabled ? 'معطّل 🚫' : 'مفعّل ✅',
+                        statusBadge: isDisabled ? 'bg-banned' : 'bg-active',
+                        hasCoords: Boolean((c.lastLocation || c.location)?.lat && (c.lastLocation || c.location)?.lng)
+                    });
+                });
+            }
+
+            if (roleFilter === 'all' || roleFilter === 'driver') {
+                Object.keys(allDriversData).forEach(id => {
+                    const d = allDriversData[id] || {};
+                    const isDisabled = d.status === 'banned';
+                    list.push({
+                        type: 'driver',
+                        key: id,
+                        name: d.name || 'سائق',
+                        roleLabel: d.vehicleType === 'tuktuk' ? 'سائق توكتك 🛺' : 'سائق موتوسيكل 🛵',
+                        roleBadge: 'bg-role-driver',
+                        phone: d.phone || id,
+                        password: d.password || '-',
+                        wallet: Number(d.wallet || 0),
+                        isDisabled,
+                        statusLabel: isDisabled ? 'معطّل 🚫' : (d.status === 'approved' ? 'مفعّل ✅' : 'قيد المراجعة ⏳'),
+                        statusBadge: isDisabled ? 'bg-banned' : (d.status === 'approved' ? 'bg-active' : 'bg-pending'),
+                        hasCoords: Boolean(d.lat != null && d.lng != null)
+                    });
+                });
+            }
+
+            const filtered = list.filter(u => {
+                if (!query) return true;
+                return u.name.toLowerCase().includes(query) || String(u.phone).toLowerCase().includes(query);
+            });
+
+            document.getElementById('usersTableCount').innerText = `${filtered.length} مستخدم`;
+
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#777;">لا يوجد مستخدمون مطابقون للبحث.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(u => `
+                <tr>
+                    <td><b>${u.name}</b></td>
+                    <td><span class="badge ${u.roleBadge}">${u.roleLabel}</span></td>
+                    <td dir="ltr" style="text-align:right;">${u.phone}</td>
+                    <td><code>${u.password}</code></td>
+                    <td><b>${u.wallet.toFixed(1)}</b> ج.م</td>
+                    <td><span class="badge ${u.statusBadge}">${u.statusLabel}</span></td>
+                    <td>
+                        ${u.hasCoords
+                            ? `<button class="btn btn-dark" onclick="focusEntityOnLiveMap('${u.type}', '${u.key}')">📍 موقع</button>`
+                            : `<span style="color:#999; font-size:12px;">--</span>`}
+                    </td>
+                    <td>
+                        <button class="btn ${u.isDisabled ? 'btn-success' : 'btn-danger'}" onclick="toggleUserActiveStatus('${u.type}', '${u.key}', ${!u.isDisabled})">
+                            ${u.isDisabled ? '✅ تفعيل' : '⛔ تعطيل'}
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        window.toggleUserActiveStatus = async (type, key, disableNow) => {
+            if (type === 'client') {
+                await update(ref(db, `customers/${key}`), { banned: disableNow });
+            } else {
+                await update(ref(db, `drivers/${key}`), {
+                    status: disableNow ? 'banned' : 'approved',
+                    online: !disableNow
+                });
+            }
+        };
+
+        window.openProfileView = (type, key) => {
+            const modal = document.getElementById('profileViewModal');
+            const titleEl = document.getElementById('profileViewTitle');
+            const bodyEl = document.getElementById('profileViewBody');
+            const actionsEl = document.getElementById('profileViewActions');
+
+            if (type === 'driver') {
+                const d = allDriversData[key];
+                if (!d) return;
+                const tripsCount = Object.values(allOrdersData).filter(o => o.driverId === key || o.driverPhone === d.phone).length;
+                titleEl.innerText = `🛵 ملف السائق: ${d.name || ''}`;
+                bodyEl.innerHTML = `
+                    <div class="profile-row"><span>الاسم:</span><b>${d.name || 'غير محدد'}</b></div>
+                    <div class="profile-row"><span>رقم الهاتف:</span><b>${d.phone || 'غير محدد'}</b></div>
+                    <div class="profile-row"><span>الرقم السري:</span><b>${d.password || '-'}</b></div>
+                    <div class="profile-row"><span>نوع المركبة:</span><b>${d.vehicleType === 'tuktuk' ? 'توكتك 🛺' : 'موتوسيكل 🛵'}</b></div>
+                    <div class="profile-row"><span>التقييم:</span><b>⭐ ${d.rating || '5.0'}</b></div>
+                    <div class="profile-row"><span>رصيد المحفظة:</span><b>${Number(d.wallet || 0)} ج.م</b></div>
+                    <div class="profile-row"><span>الحالة:</span><b>${d.status || 'pending'}</b></div>
+                    <div class="profile-row"><span>عدد الرحلات:</span><b>${tripsCount}</b></div>
+                    <div class="docs-preview">
+                        ${d.idCardImg ? `<img src="${d.idCardImg}" onclick="window.open(this.src)" title="صورة البطاقة">` : ''}
+                        ${d.licenseImg ? `<img src="${d.licenseImg}" onclick="window.open(this.src)" title="صورة الرخصة">` : ''}
+                    </div>
+                `;
+                actionsEl.innerHTML = `
+                    <button class="btn btn-warning" onclick="closeProfileModal(); openEditEntity('driver', '${key}')">✏️ تعديل</button>
+                    <button class="btn btn-danger" onclick="closeProfileModal(); deleteEntity('driver', '${key}')">🗑️ حذف</button>
+                `;
+            } else {
+                const c = allCustomersData[key];
+                if (!c) return;
+                const ordersCount = Object.values(allOrdersData).filter(o => o.customerPhone === key).length;
+                titleEl.innerText = `👤 ملف العميل: ${c.name || ''}`;
+                bodyEl.innerHTML = `
+                    <div class="profile-row"><span>الاسم:</span><b>${c.name || 'غير محدد'}</b></div>
+                    <div class="profile-row"><span>رقم الهاتف:</span><b>${c.phone || key}</b></div>
+                    <div class="profile-row"><span>الرقم السري:</span><b>${c.password || '-'}</b></div>
+                    <div class="profile-row"><span>العنوان:</span><b>${c.address || 'غير محدد'}</b></div>
+                    <div class="profile-row"><span>الرقم القومي:</span><b>${c.nationalId || 'غير محدد'}</b></div>
+                    <div class="profile-row"><span>رصيد المحفظة:</span><b>${Number(c.wallet || 0)} ج.م</b></div>
+                    <div class="profile-row"><span>حالة الحساب:</span><b>${c.banned ? 'موقوف 🚫' : 'نشط ✅'}</b></div>
+                    <div class="profile-row"><span>عدد الطلبات:</span><b>${ordersCount}</b></div>
+                `;
+                actionsEl.innerHTML = `
+                    <button class="btn btn-warning" onclick="closeProfileModal(); openEditEntity('customer', '${key}')">✏️ تعديل</button>
+                    <button class="btn btn-danger" onclick="closeProfileModal(); deleteEntity('customer', '${key}')">🗑️ حذف</button>
+                `;
+            }
+
+            modal.style.display = 'flex';
+        };
+
+        window.closeProfileModal = () => {
+            document.getElementById('profileViewModal').style.display = 'none';
+        };
+
+        onValue(ref(db, 'settings'), (snap) => {
+            const data = snap.val();
+            if (data) {
+                document.getElementById('motoBase').value = data.motoBase ?? 10;
+                document.getElementById('motoKm').value = data.motoKm ?? 4;
+                document.getElementById('tuktukBase').value = data.tuktukBase ?? 15;
+                document.getElementById('tuktukKm').value = data.tuktukKm ?? 6;
+                document.getElementById('appCommission').value = data.commission ?? 15;
+                document.getElementById('depositNumber').value = data.depositNumber || '';
+                document.getElementById('adminWhatsapp').value = data.whatsapp || '';
+                currentCommission = Number(data.commission ?? 15);
+                if (data.adminPass) {
+                    adminPassword = data.adminPass;
+                    document.getElementById('newAdminPass').value = data.adminPass;
+                }
+                if (data.resetPin) {
+                    resetPinCode = String(data.resetPin);
+                    localStorage.setItem('meshwary_reset_pin', resetPinCode);
+                    document.getElementById('resetPinSetting').value = resetPinCode;
+                }
+                refreshDashboardStats();
+            }
+        });
+
+        window.saveSettings = () => {
+            const newPass = document.getElementById('newAdminPass').value.trim() || "123456";
+            const newResetPin = document.getElementById('resetPinSetting').value.trim() || "1991";
+            update(ref(db, 'settings'), {
+                motoBase: Number(document.getElementById('motoBase').value),
+                motoKm: Number(document.getElementById('motoKm').value),
+                tuktukBase: Number(document.getElementById('tuktukBase').value),
+                tuktukKm: Number(document.getElementById('tuktukKm').value),
+                commission: Number(document.getElementById('appCommission').value),
+                depositNumber: document.getElementById('depositNumber').value.trim(),
+                whatsapp: document.getElementById('adminWhatsapp').value.trim(),
+                adminPass: newPass,
+                resetPin: newResetPin
+            }).then(() => {
+                localStorage.setItem('meshwary_admin_pass', newPass);
+                localStorage.setItem('meshwary_reset_pin', newResetPin);
+                resetPinCode = newResetPin;
+                alert("تم حفظ الإعدادات وتطبيقها فوراً!");
+            });
+        };
+
+        window.openEditEntity = (type, key) => {
+            document.getElementById('editEntityType').value = type;
+            document.getElementById('editEntityKey').value = key;
+            if (type === 'driver') {
+                const d = allDriversData[key] || {};
+                document.getElementById('editModalTitle').innerText = 'تعديل بيانات السائق';
+                document.getElementById('editName').value = d.name || '';
+                document.getElementById('editPhone').value = d.phone || '';
+                document.getElementById('editPassword').value = d.password || '';
+                document.getElementById('editWallet').value = Number(d.wallet || 0);
+                document.getElementById('editVehicleType').value = d.vehicleType === 'tuktuk' ? 'tuktuk' : 'moto';
+                document.getElementById('editAddressGroup').style.display = 'none';
+                document.getElementById('editVehicleGroup').style.display = 'block';
+            } else {
+                const c = allCustomersData[key] || {};
+                document.getElementById('editModalTitle').innerText = 'تعديل بيانات العميل';
+                document.getElementById('editName').value = c.name || '';
+                document.getElementById('editPhone').value = c.phone || key;
+                document.getElementById('editPassword').value = c.password || '';
+                document.getElementById('editAddress').value = c.address || '';
+                document.getElementById('editWallet').value = Number(c.wallet || 0);
+                document.getElementById('editAddressGroup').style.display = 'block';
+                document.getElementById('editVehicleGroup').style.display = 'none';
+            }
+            document.getElementById('editEntityModal').style.display = 'flex';
+        };
+
+        window.closeEditModal = () => {
+            document.getElementById('editEntityModal').style.display = 'none';
+        };
+
+        window.saveEntityEdit = async () => {
+            const type = document.getElementById('editEntityType').value;
+            const key = document.getElementById('editEntityKey').value;
+            const name = document.getElementById('editName').value.trim();
+            const phone = document.getElementById('editPhone').value.trim();
+            const password = document.getElementById('editPassword').value.trim();
+            const wallet = Number(document.getElementById('editWallet').value || 0);
+
+            if (!name || !phone) return alert("الاسم ورقم الهاتف مطلوبان");
+
+            if (type === 'driver') {
+                const vehicleType = document.getElementById('editVehicleType').value;
+                const patch = { name, phone, wallet, vehicleType };
+                if (password) patch.password = password;
+                await update(ref(db, `drivers/${key}`), patch);
+            } else {
+                const address = document.getElementById('editAddress').value.trim();
+                const patch = { name, phone, address, wallet };
+                if (password) patch.password = password;
+                await update(ref(db, `customers/${key}`), patch);
+            }
+            closeEditModal();
+            alert("تم حفظ التعديلات بنجاح!");
+        };
+
+        window.deleteEntity = async (type, key) => {
+            const label = type === 'driver' ? 'السائق' : 'العميل';
+            if (!confirm(`هل أنت متأكد من حذف هذا ${label} نهائياً؟`)) return;
+            await remove(ref(db, `${type === 'driver' ? 'drivers' : 'customers'}/${key}`));
+        };
+
+        onValue(ref(db, 'drivers'), (snap) => {
+            const drivers = snap.val() || {};
+            allDriversData = drivers;
+            const container = document.getElementById('driversList');
+            container.innerHTML = '';
+
+            Object.keys(drivers).forEach(id => {
+                const d = drivers[id];
+                const statusBadge = d.status === 'approved'
+                    ? '<span class="badge bg-active">مُفعّل</span>'
+                    : (d.status === 'banned' ? '<span class="badge bg-banned">موقوف</span>' : '<span class="badge bg-pending">قيد المراجعة</span>');
+
+                container.innerHTML += `
+                    <div class="card clickable-entity" onclick="openProfileView('driver', '${id}')">
+                        <div class="card-header">
+                            <div>
+                                <strong>${d.vehicleType === 'tuktuk' ? '🛺 توكتك' : '🛵 موتوسيكل'} - ${d.name}</strong>
+                                <div style="font-size:13px; color:#666;">📞 ${d.phone} | التقييم: ⭐ ${d.rating || '5.0'} | الرصيد: <b>${Number(d.wallet || 0)} ج.م</b></div>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <div class="docs-preview" onclick="event.stopPropagation()">
+                            ${d.idCardImg ? `<img src="${d.idCardImg}" onclick="window.open(this.src)" title="صورة البطاقة">` : ''}
+                            ${d.licenseImg ? `<img src="${d.licenseImg}" onclick="window.open(this.src)" title="صورة الرخصة">` : ''}
+                        </div>
+                        <div onclick="event.stopPropagation()">
+                            <button class="btn btn-success" onclick="updateDriverStatus('${id}', 'approved')">✅ تفعيل / قبول</button>
+                            <button class="btn btn-danger" onclick="updateDriverStatus('${id}', 'banned')">🚫 إيقاف الحساب</button>
+                            <button class="btn btn-warning" onclick="openEditEntity('driver', '${id}')">✏️ تعديل</button>
+                            <button class="btn btn-danger" onclick="deleteEntity('driver', '${id}')">🗑️ حذف</button>
+                        </div>
+                        <div class="topup-row" onclick="event.stopPropagation()">
+                            <input type="number" id="drvTopup_${id}" placeholder="مبلغ الشحن (ج.م)">
+                            <button class="btn btn-primary" onclick="topupDriverWallet('${id}')">💳 شحن رصيد السائق</button>
+                        </div>
+                    </div>
+                `;
+            });
+            refreshDashboardStats();
+            renderMapMarkers();
+            renderUsersTable();
+            if (!Object.keys(drivers).length) container.innerHTML = '<div class="card">لا يوجد سائقون مسجلون بعد.</div>';
+        });
+
+        window.updateDriverStatus = (id, status) => {
+            update(ref(db, `drivers/${id}`), { status });
+        };
+
+        window.topupDriverWallet = async (id) => {
+            const input = document.getElementById(`drvTopup_${id}`);
+            const amount = Number(input?.value);
+            if (!amount || amount <= 0) return alert("أدخل مبلغاً صحيحاً للشحن");
+            const snap = await get(ref(db, `drivers/${id}/wallet`));
+            const current = Number(snap.val() || 0);
+            await update(ref(db, `drivers/${id}`), { wallet: current + amount });
+            input.value = '';
+            alert(`تم شحن ${amount} ج.م للسائق بنجاح!`);
+        };
+
+        onValue(ref(db, 'orders'), (snap) => {
+            const orders = snap.val() || {};
+            allOrdersData = orders;
+            const container = document.getElementById('ordersList');
+            container.innerHTML = '';
+
+            const keys = Object.keys(orders).reverse();
+            keys.forEach(id => {
+                const o = orders[id];
+                const startT = formatTime(o.startedAt || o.acceptedAt || o.createdAt);
+                const endT = o.completedAt ? formatTime(o.completedAt) : (o.status === 'completed' ? 'مكتملة' : 'لم تنتهِ بعد');
+
+                container.innerHTML += `
+                    <div class="card clickable-order" onclick="openOrderOnMap('${id}')">
+                        <div class="card-header">
+                            <strong>طلب #${id.slice(-5)} (${o.vehicleType === 'tuktuk' ? '🛺 توكتك' : '🛵 موتوسيكل'}) • اضغط لفتح الخريطة 🗺️</strong>
+                            <span class="badge ${o.status === 'completed' ? 'bg-active' : 'bg-pending'}">${o.status}</span>
+                        </div>
+                        <p style="font-size:14px;">👤 العميل: ${o.customerName} (${o.customerPhone})</p>
+                        <p style="font-size:14px;">📝 التفاصيل: ${o.details || 'بدون ملاحظات'}</p>
+                        <p style="font-size:14px;">📏 المسافة: ${o.distance} كم | 💰 السعر: <b>${o.price} ج.م</b> | الدفع: ${o.paymentMethod === 'wallet' ? 'محفظة 💳' : 'نقداً 💵'}</p>
+                        <p style="font-size:13px; color:#555;">⏱️ وقت البدء: <b>${startT}</b> | 🏁 وقت النهاية: <b>${endT}</b></p>
+                        <p style="font-size:13px; color:#555;">🛵 السائق: ${o.driverName || o.targetDriverName || 'في انتظار سائق...'}</p>
+                        <button class="btn btn-danger" style="margin-top:8px;" onclick="event.stopPropagation(); deleteOrder('${id}')">حذف الطلب</button>
+                    </div>
+                `;
+            });
+
+            refreshDashboardStats();
+            renderMapMarkers();
+            if (!keys.length) container.innerHTML = '<div class="card">لا توجد طلبات حالياً.</div>';
+        });
+
+        window.deleteOrder = (id) => {
+            if (confirm('حذف هذا الطلب نهائياً؟')) remove(ref(db, `orders/${id}`));
+        };
+
+        onValue(ref(db, 'depositRequests'), (snap) => {
+            const reqs = snap.val() || {};
+            const container = document.getElementById('depositsList');
+            container.innerHTML = '';
+
+            const keys = Object.keys(reqs).reverse();
+            const pendingNow = keys.filter(k => reqs[k].status === 'pending').length;
+            if (pendingNow > custPendingCount) playAdminBeep();
+            custPendingCount = pendingNow;
+            updateTotalPendingBadge();
+
+            if (!keys.length) {
+                container.innerHTML = '<p style="color:#777;">لا توجد طلبات شحن محفظة من العملاء حالياً.</p>';
+                return;
+            }
+
+            keys.forEach(id => {
+                const r = reqs[id];
+                const badgeClass = r.status === 'approved' ? 'bg-active' : (r.status === 'rejected' ? 'bg-banned' : 'bg-pending');
+                const badgeLabel = r.status === 'approved' ? 'مقبول ✅' : (r.status === 'rejected' ? 'مرفوض ❌' : 'قيد الانتظار ⏳');
+
+                container.innerHTML += `
+                    <div class="card" style="box-shadow:none; border:1px solid #eee;">
+                        <div class="card-header">
+                            <strong>💳 طلب شحن: ${Number(r.amount || 0)} ج.م</strong>
+                            <span class="badge ${badgeClass}">${badgeLabel}</span>
+                        </div>
+                        <p style="font-size:14px;">👤 العميل: ${r.customerName || ''} (${r.customerPhone || ''})</p>
+                        <p style="font-size:13px; color:#666;">📲 رقم الإيداع المحول إليه: <b>${r.targetNumber || '-'}</b> | مرجع/رقم المرسل: <b>${r.senderRef || '-'}</b></p>
+                        ${r.status === 'pending' ? `
+                            <div style="margin-top:10px;">
+                                <button class="btn btn-success" onclick="decideDeposit('${id}', '${r.customerPhone}', ${Number(r.amount || 0)}, 'approved')">✅ قبول وشحن الرصيد</button>
+                                <button class="btn btn-danger" onclick="decideDeposit('${id}', '${r.customerPhone}', ${Number(r.amount || 0)}, 'rejected')">❌ رفض الطلب</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            });
+        });
+
+        window.decideDeposit = async (reqId, phone, amount, decision) => {
+            if (decision === 'approved' && phone && amount > 0) {
+                const custSnap = await get(ref(db, `customers/${phone}/wallet`));
+                const currentWallet = Number(custSnap.val() || 0);
+                await update(ref(db, `customers/${phone}`), { wallet: currentWallet + amount });
+            }
+            await update(ref(db, `depositRequests/${reqId}`), {
+                status: decision,
+                processedAt: Date.now()
+            });
+            alert(decision === 'approved' ? "تم قبول الطلب وإضافة الرصيد لمحفظة العميل!" : "تم رفض طلب الشحن.");
+        };
+
+        // 1) طلبات إيداع الكباتن (driverDepositRequests)
+        onValue(ref(db, 'driverDepositRequests'), (snap) => {
+            const reqs = snap.val() || {};
+            const container = document.getElementById('driverDepositsList');
+            container.innerHTML = '';
+
+            const keys = Object.keys(reqs).reverse();
+            const pendingNow = keys.filter(k => reqs[k].status === 'pending').length;
+            if (pendingNow > drvDepPendingCount) playAdminBeep();
+            drvDepPendingCount = pendingNow;
+            updateTotalPendingBadge();
+
+            if (!keys.length) {
+                container.innerHTML = '<p style="color:#777;">لا توجد طلبات إيداع من الكباتن حالياً.</p>';
+                return;
+            }
+
+            keys.forEach(id => {
+                const r = reqs[id];
+                const badgeClass = r.status === 'approved' ? 'bg-active' : (r.status === 'rejected' ? 'bg-banned' : 'bg-pending');
+                const badgeLabel = r.status === 'approved' ? 'مقبول ✅' : (r.status === 'rejected' ? 'مرفوض ❌' : 'قيد الانتظار ⏳');
+                const drvKey = r.driverId || r.driverPhone;
+
+                container.innerHTML += `
+                    <div class="card" style="box-shadow:none; border:1px solid #eee;">
+                        <div class="card-header">
+                            <strong>🛵 إيداع كابتن: ${Number(r.amount || 0)} ج.م</strong>
+                            <span class="badge ${badgeClass}">${badgeLabel}</span>
+                        </div>
+                        <p style="font-size:14px;">الكابتن: <b>${r.driverName || ''}</b> (${drvKey || ''})</p>
+                        <p style="font-size:13px; color:#666;">رقم الإيداع: <b>${r.targetNumber || '-'}</b> | المرجع: <b>${r.senderRef || '-'}</b></p>
+                        ${r.status === 'pending' ? `
+                            <div style="margin-top:8px;">
+                                <button class="btn btn-success" onclick="decideDriverDeposit('${id}', '${drvKey}', ${Number(r.amount || 0)}, 'approved')">✅ قبول وإضافة لرصيد الكابتن</button>
+                                <button class="btn btn-danger" onclick="decideDriverDeposit('${id}', '${drvKey}', ${Number(r.amount || 0)}, 'rejected')">❌ رفض</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            });
+        });
+
+        window.decideDriverDeposit = async (reqId, driverKey, amount, decision) => {
+            if (decision === 'approved' && driverKey && amount > 0) {
+                await runTransaction(ref(db, `drivers/${driverKey}/wallet`), (cur) => {
+                    return Number((Number(cur || 0) + amount).toFixed(2));
+                });
+            }
+            await update(ref(db, `driverDepositRequests/${reqId}`), {
+                status: decision,
+                processedAt: Date.now()
+            });
+            alert(decision === 'approved' ? "تم قبول الإيداع وإضافة الرصيد لمحفظة الكابتن!" : "تم رفض طلب الإيداع.");
+        };
+
+        // 2) طلبات سحب أرباح الكباتن (driverWithdrawRequests)
+        onValue(ref(db, 'driverWithdrawRequests'), (snap) => {
+            const reqs = snap.val() || {};
+            const container = document.getElementById('driverWithdrawsList');
+            container.innerHTML = '';
+
+            const keys = Object.keys(reqs).reverse();
+            const pendingNow = keys.filter(k => reqs[k].status === 'pending').length;
+            if (pendingNow > drvWithPendingCount) playAdminBeep();
+            drvWithPendingCount = pendingNow;
+            updateTotalPendingBadge();
+
+            if (!keys.length) {
+                container.innerHTML = '<p style="color:#777;">لا توجد طلبات سحب من الكباتن حالياً.</p>';
+                return;
+            }
+
+            keys.forEach(id => {
+                const r = reqs[id];
+                const badgeClass = r.status === 'approved' ? 'bg-active' : (r.status === 'rejected' ? 'bg-banned' : 'bg-pending');
+                const badgeLabel = r.status === 'approved' ? 'تم التحويل ✅' : (r.status === 'rejected' ? 'مرفوض ❌' : 'قيد التنفيذ ⏳');
+                const drvKey = r.driverId || r.driverPhone;
+
+                container.innerHTML += `
+                    <div class="card" style="box-shadow:none; border:1px solid #eee;">
+                        <div class="card-header">
+                            <strong>💸 طلب سحب: ${Number(r.amount || 0)} ج.م</strong>
+                            <span class="badge ${badgeClass}">${badgeLabel}</span>
+                        </div>
+                        <p style="font-size:14px;">الكابتن: <b>${r.driverName || ''}</b> (${drvKey || ''})</p>
+                        <p style="font-size:13px; color:#666;">الحساب/الرقم المستلم: <b>${r.targetAccount || '-'}</b></p>
+                        ${r.status === 'pending' ? `
+                            <div style="margin-top:8px;">
+                                <button class="btn btn-success" onclick="decideDriverWithdraw('${id}', '${drvKey}', ${Number(r.amount || 0)}, 'approved')">✅ تأكيد التحويل وخصم الرصيد</button>
+                                <button class="btn btn-danger" onclick="decideDriverWithdraw('${id}', '${drvKey}', ${Number(r.amount || 0)}, 'rejected')">❌ رفض الطلب</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            });
+        });
+
+        window.decideDriverWithdraw = async (reqId, driverKey, amount, decision) => {
+            if (decision === 'approved' && driverKey && amount > 0) {
+                const tx = await runTransaction(ref(db, `drivers/${driverKey}/wallet`), (cur) => {
+                    const current = Number(cur || 0);
+                    if (current < amount) return; // إلغاء إذا الرصيد غير كافٍ
+                    return Number((current - amount).toFixed(2));
+                });
+                if (!tx.committed) {
+                    return alert("⚠️ رصيد محفظة الكابتن الحالي غير كافٍ لإتمام السحب!");
+                }
+            }
+            await update(ref(db, `driverWithdrawRequests/${reqId}`), {
+                status: decision,
+                processedAt: Date.now()
+            });
+            alert(decision === 'approved' ? "تم تأكيد السحب وخصم المبلغ من محفظة الكابتن!" : "تم رفض طلب السحب.");
+        };
+
+        onValue(ref(db, 'customers'), (snap) => {
+            const customers = snap.val() || {};
+            allCustomersData = customers;
+            const container = document.getElementById('customersList');
+            container.innerHTML = '';
+
+            Object.keys(customers).forEach(phone => {
+                const c = customers[phone];
+                container.innerHTML += `
+                    <div class="card clickable-entity" onclick="openProfileView('customer', '${phone}')">
+                        <div class="card-header">
+                            <div>
+                                <strong>👤 ${c.name}</strong>
+                                <div style="font-size:13px; color:#666;">📞 ${phone} | العنوان: ${c.address || 'غير محدد'} | الرصيد: <b>${Number(c.wallet || 0)} ج.م</b></div>
+                            </div>
+                            <div onclick="event.stopPropagation()">
+                                <button class="btn ${c.banned ? 'btn-success' : 'btn-danger'}" onclick="toggleCustomerBan('${phone}', ${!c.banned})">
+                                    ${c.banned ? 'فك الحظر' : 'إيقاف الحساب'}
+                                </button>
+                                <button class="btn btn-warning" onclick="openEditEntity('customer', '${phone}')">✏️ تعديل</button>
+                                <button class="btn btn-danger" onclick="deleteEntity('customer', '${phone}')">🗑️ حذف</button>
+                            </div>
+                        </div>
+                        <div class="topup-row" onclick="event.stopPropagation()">
+                            <input type="number" id="custTopup_${phone}" placeholder="مبلغ الشحن (ج.م)">
+                            <button class="btn btn-primary" onclick="topupCustomerWallet('${phone}')">💳 شحن محفظة العميل</button>
+                        </div>
+                    </div>
+                `;
+            });
+            refreshDashboardStats();
+            renderMapMarkers();
+            renderUsersTable();
+            if (!Object.keys(customers).length) container.innerHTML = '<div class="card">لا يوجد عملاء مسجلون بعد.</div>';
+        });
+
+        window.toggleCustomerBan = (phone, banned) => {
+            update(ref(db, `customers/${phone}`), { banned });
+        };
+
+        window.topupCustomerWallet = async (phone) => {
+            const input = document.getElementById(`custTopup_${phone}`);
+            const amount = Number(input?.value);
+            if (!amount || amount <= 0) return alert("أدخل مبلغاً صحيحاً للشحن");
+            const snap = await get(ref(db, `customers/${phone}/wallet`));
+            const current = Number(snap.val() || 0);
+            await update(ref(db, `customers/${phone}`), { wallet: current + amount });
+            input.value = '';
+            alert(`تم شحن ${amount} ج.م لمحفظة العميل بنجاح!`);
+        };
+
+        window.exportCSV = () => {
+            let csv = "\uFEFFرقم الطلب,العميل,الهاتف,المركبة,المسافة,السعر,الحالة,السائق\n";
+            Object.keys(allOrdersData).forEach(id => {
+                const o = allOrdersData[id];
+                csv += `${id},${o.customerName},${o.customerPhone},${o.vehicleType},${o.distance},${o.price},${o.status},${o.driverName || ''}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "تقرير_مشواري.csv";
+            link.click();
+        };
+    </script>
+</body>
+</html>

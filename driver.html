@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#1e272e">
+    <link rel="manifest" href="manifest.json">
+    <title>مشواري كابتن - تطبيق السائق</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --primary: #ff6b00;
+            --primary-dark: #e05c00;
+            --dark: #182026;
+            --light: #f4f6f9;
+            --card-bg: #ffffff;
+            --text-color: #182026;
+            --muted-text: #6c757d;
+            --border-color: #e6e9ef;
+            --success: #2ed573;
+            --danger: #ff4757;
+            --warning: #ffa502;
+            --shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+        }
+        body.dark-mode {
+            --light: #101316;
+            --card-bg: #1a1f24;
+            --text-color: #f4f6f9;
+            --muted-text: #a0a8b0;
+            --border-color: #2b323b;
+            --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            background: var(--light);
+            color: var(--text-color);
+            min-height: 100vh;
+            transition: background 0.25s, color 0.25s;
+        }
+
+        .app-shell { display: none; min-height: 100vh; flex-direction: column; }
+        .app-shell.authenticated { display: flex; }
+
+        header {
+            background: var(--dark);
+            color: #fff;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1200;
+        }
+        header h1 {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .menu-btn {
+            background: rgba(255,255,255,0.08);
+            border: none;
+            color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            font-size: 20px;
+            cursor: pointer;
+        }
+        .online-toggle-btn {
+            border: none;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            color: #fff;
+        }
+        .online-toggle-btn.is-online { background: var(--success); color: #101316; }
+        .online-toggle-btn.is-offline { background: rgba(255,255,255,0.16); }
+
+        .sidebar-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 2500;
+            display: none; opacity: 0; transition: 0.25s;
+        }
+        .sidebar-overlay.active { display: block; opacity: 1; }
+        .sidebar {
+            position: fixed; top: 0; right: -295px; width: 285px; height: 100%;
+            background: var(--card-bg); color: var(--text-color); z-index: 2501;
+            transition: 0.3s; display: flex; flex-direction: column;
+            box-shadow: -6px 0 24px rgba(0,0,0,0.22);
+        }
+        .sidebar.open { right: 0; }
+        .sidebar-header { background: var(--dark); color: #fff; padding: 22px 18px; text-align: center; }
+        .sidebar-header h3 { color: var(--primary); font-size: 17px; margin-bottom: 4px; }
+        .wallet-pill {
+            margin-top: 10px; display: inline-block;
+            background: rgba(255,255,255,0.12); padding: 5px 14px; border-radius: 20px; font-size: 12px;
+        }
+        .sidebar-menu { list-style: none; padding: 8px 0; flex: 1; overflow-y: auto; }
+        .sidebar-menu li {
+            padding: 13px 20px; border-bottom: 1px solid var(--border-color);
+            cursor: pointer; display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 14px;
+        }
+        .sidebar-menu li:hover { background: rgba(255, 107, 0, 0.08); color: var(--primary); }
+
+        #authScreen {
+            position: fixed; inset: 0;
+            background: linear-gradient(160deg, #14191f 0%, #202a34 60%, #2c1b0e 100%);
+            z-index: 9999; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; padding: 20px; overflow-y: auto;
+        }
+        .auth-box {
+            background: #ffffff; color: #182026; padding: 24px 22px;
+            border-radius: 22px; width: 100%; max-width: 410px; text-align: center;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.35);
+        }
+        .auth-tabs {
+            display: flex; background: #f2f4f7; padding: 4px; border-radius: 12px; margin-bottom: 16px;
+        }
+        .auth-tab {
+            flex: 1; padding: 9px; cursor: pointer; font-weight: 800; font-size: 13px;
+            color: #6c757d; border-radius: 9px;
+        }
+        .auth-tab.active {
+            background: #ffffff; color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+        }
+
+        .container { padding: 14px; max-width: 680px; margin: auto; width: 100%; }
+        .card {
+            background: var(--card-bg); color: var(--text-color); padding: 15px; border-radius: 14px;
+            box-shadow: var(--shadow); border: 1px solid var(--border-color); margin-bottom: 13px;
+        }
+        .nearby-order-card {
+            border-right: 4px solid var(--primary);
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        .nearby-order-card:hover {
+            background: rgba(255, 107, 0, 0.04);
+        }
+        .nearby-badge {
+            display: inline-block;
+            background: rgba(46, 213, 115, 0.15);
+            color: #1ea858;
+            font-weight: 800;
+            font-size: 12px;
+            padding: 3px 9px;
+            border-radius: 12px;
+        }
+        .map-header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .map-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .btn-sm-loc {
+            background: var(--dark);
+            color: #fff;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-sm-loc.picking {
+            background: var(--primary);
+        }
+        .gps-status-bar {
+            font-size: 12px;
+            color: var(--muted-text);
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        input, select {
+            width: 100%; padding: 10px 12px; border: 1.5px solid var(--border-color);
+            border-radius: 11px; margin-bottom: 10px; font-size: 13px;
+            background: var(--light); color: var(--text-color); outline: none;
+        }
+        #authScreen input, #authScreen select {
+            background: #f8f9fb; color: #182026; border: 1.5px solid #e4e8ee;
+        }
+        label { font-size: 13px; font-weight: 700; display: block; margin-bottom: 4px; text-align: right; }
+
+        .btn {
+            width: 100%; padding: 11px; border: none; border-radius: 11px;
+            font-size: 14px; font-weight: 800; color: #fff; cursor: pointer;
+        }
+        .btn-primary { background: var(--primary); }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-success { background: var(--success); color: #101316; }
+        .btn-danger { background: var(--danger); }
+        .btn-dark { background: var(--dark); }
+
+        #driverMap { height: 270px; border-radius: 12px; z-index: 1; }
+
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 3500;
+            display: none; justify-content: center; align-items: center; padding: 16px;
+        }
+        .modal-content {
+            background: var(--card-bg); color: var(--text-color); width: 100%; max-width: 430px;
+            border-radius: 18px; padding: 20px; max-height: 85vh; overflow-y: auto;
+        }
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;
+        }
+        .close-modal { background: none; border: none; font-size: 24px; color: var(--text-color); cursor: pointer; }
+        .wallet-card {
+            background: linear-gradient(135deg, #ff6b00, #ff9f43);
+            color: #fff; padding: 18px; border-radius: 16px; text-align: center; margin-bottom: 12px;
+        }
+        .wallet-mode-tabs {
+            display: flex; background: var(--light); padding: 4px; border-radius: 11px; margin-bottom: 12px;
+            border: 1px solid var(--border-color);
+        }
+        .wallet-mode-tab {
+            flex: 1; padding: 8px; text-align: center; font-weight: 800; font-size: 13px;
+            border-radius: 8px; cursor: pointer; color: var(--muted-text);
+        }
+        .wallet-mode-tab.active {
+            background: var(--primary); color: #fff;
+        }
+        .deposit-target-box {
+            background: rgba(255, 107, 0, 0.1);
+            border: 1.5px dashed var(--primary);
+            padding: 11px; border-radius: 12px; margin-bottom: 12px;
+            text-align: center; font-size: 13px;
+        }
+        .order-detail-item {
+            border: 1px solid var(--border-color); background: var(--light);
+            padding: 11px; border-radius: 12px; margin-bottom: 9px; font-size: 13px; line-height: 1.7;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="authScreen">
+        <div class="auth-box">
+            <div style="font-size:38px; margin-bottom:4px;">🛵</div>
+            <h2 style="color:var(--primary); font-weight:800; margin-bottom:4px;">مشواري كابتن</h2>
+            <p style="font-size:12px; color:#6c757d; margin-bottom:14px;">سجّل دخولك أو أنشئ حساب كابتن جديد</p>
+
+            <div class="auth-tabs">
+                <div class="auth-tab active" id="tabDrvLogin" onclick="switchDrvAuthTab('login')">تسجيل الدخول</div>
+                <div class="auth-tab" id="tabDrvRegister" onclick="switchDrvAuthTab('register')">إنشاء حساب كابتن</div>
+            </div>
+
+            <div id="drvLoginForm">
+                <input type="tel" id="loginDrvPhone" placeholder="رقم الهاتف">
+                <input type="password" id="loginDrvPass" placeholder="الرقم السري">
+                <button class="btn btn-primary" onclick="loginDriver()">دخول إلى تطبيق الكابتن</button>
+            </div>
+
+            <div id="drvRegisterForm" style="display:none;">
+                <input type="text" id="drvName" placeholder="الاسم بالكامل">
+                <input type="tel" id="drvPhone" placeholder="رقم الهاتف (مثال: 010xxxxxxxx)">
+                <input type="password" id="drvPass" placeholder="إنشاء رقم سري">
+                <label>نوع المركبة</label>
+                <select id="drvVehicle">
+                    <option value="moto">🛵 موتوسيكل</option>
+                    <option value="tuktuk">🛺 توكتك</option>
+                </select>
+                <label>صورة البطاقة الشخصية</label>
+                <input type="file" id="idCardFile" accept="image/*">
+                <label>صورة رخصة القيادة</label>
+                <input type="file" id="licenseFile" accept="image/*">
+                <button class="btn btn-primary" onclick="registerDriver()">إنشاء الحساب وإرسال المستندات</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-shell" id="appShell">
+        <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h3 id="sideDrvName">اسم الكابتن</h3>
+                <small id="sideDrvPhone" style="color:#ccc;">01000000000</small>
+                <div class="wallet-pill">
+                    المحفظة: <b id="sideDrvWallet" style="color:var(--success);">0</b> ج.م
+                </div>
+            </div>
+            <ul class="sidebar-menu">
+                <li onclick="openAvailableOrders()">🟢 المتاح</li>
+                <li onclick="openDriverOrdersModal()">📦 الطلبات وتفصيلها</li>
+                <li onclick="openModal('drvProfileModal')">👤 الملف الشخصي</li>
+                <li onclick="openModal('drvWalletModal')">💳 محفظة الكابتن (إيداع وسحب)</li>
+                <li onclick="toggleDarkMode()">🌓 <span id="themeText">الوضع الليلي</span></li>
+                <li onclick="contactWhatsApp()">💬 التواصل واتساب</li>
+                <li onclick="logoutDriver()" style="color:var(--danger);">🚪 تسجيل الخروج</li>
+            </ul>
+        </div>
+
+        <div class="modal" id="drvOrdersModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>📦 الطلبات وتفصيلها</h3>
+                    <button class="close-modal" onclick="closeModal('drvOrdersModal')">&times;</button>
+                </div>
+                <div id="drvOrdersList">جاري التحميل...</div>
+            </div>
+        </div>
+
+        <div class="modal" id="drvProfileModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>👤 ملف الكابتن الشخصي</h3>
+                    <button class="close-modal" onclick="closeModal('drvProfileModal')">&times;</button>
+                </div>
+                <div style="line-height: 2.1; font-size: 14px;">
+                    <p><b>الاسم:</b> <span id="profDrvName"></span></p>
+                    <p><b>رقم الهاتف:</b> <span id="profDrvPhone"></span></p>
+                    <p><b>المركبة:</b> <span id="profDrvVehicle"></span></p>
+                    <p><b>التقييم:</b> <span id="profDrvRating"></span></p>
+                    <p><b>حالة الحساب:</b> <span id="profDrvStatus"></span></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- نافذة المحفظة (إيداع وسحب) -->
+        <div class="modal" id="drvWalletModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>💳 محفظة الكابتن</h3>
+                    <button class="close-modal" onclick="closeModal('drvWalletModal')">&times;</button>
+                </div>
+                <div class="wallet-card">
+                    <p style="font-size:13px; opacity:0.92;">رصيد المحفظة الحالي</p>
+                    <h2 style="font-size:32px; font-weight:800;"><span id="modalDrvWallet">0</span> ج.م</h2>
+                </div>
+
+                <div class="wallet-mode-tabs">
+                    <div class="wallet-mode-tab active" id="tabWalletDeposit" onclick="switchWalletMode('deposit')">➕ إيداع</div>
+                    <div class="wallet-mode-tab" id="tabWalletWithdraw" onclick="switchWalletMode('withdraw')">➖ سحب</div>
+                </div>
+
+                <!-- خانة الإيداع -->
+                <div id="walletDepositPanel">
+                    <div class="deposit-target-box">
+                        <p style="color:var(--muted-text); margin-bottom:4px;">رقم الإيداع المعتمد من لوحة التحكم:</p>
+                        <strong id="drvDepositNumber" style="font-size:18px; color:var(--primary); letter-spacing:1px;">01000000000</strong>
+                        <button onclick="copyDrvDepositNumber()" style="display:block; margin:6px auto 0; background:var(--dark); color:#fff; border:none; padding:4px 12px; border-radius:8px; font-size:11px; cursor:pointer;">نسخ رقم الإيداع 📋</button>
+                    </div>
+                    <input type="number" id="drvDepositAmount" placeholder="المبلغ المودع بالجنيه (مثال: 100)">
+                    <input type="text" id="drvDepositRef" placeholder="رقم المرسل أو رقم العملية (اختياري)">
+                    <button class="btn btn-primary" onclick="submitDriverDeposit()">إرسال طلب الإيداع ✅</button>
+                    <div id="myDriverDeposits" style="margin-top:12px;"></div>
+                </div>
+
+                <!-- خانة السحب -->
+                <div id="walletWithdrawPanel" style="display:none;">
+                    <input type="number" id="drvWithdrawAmount" placeholder="المبلغ المراد سحبه بالجنيه">
+                    <input type="tel" id="drvWithdrawTarget" placeholder="رقم المحفظة أو الحساب المستلم">
+                    <button class="btn btn-dark" onclick="submitDriverWithdraw()">إرسال طلب السحب 💸</button>
+                    <div id="myDriverWithdraws" style="margin-top:12px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <header>
+            <h1>
+                <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+                🛵 مشواري | كابتن
+            </h1>
+            <button id="headerOnlineBtn" class="online-toggle-btn is-online" onclick="toggleOnlineStatus()">متاح الآن</button>
+        </header>
+
+        <div class="container">
+            <div id="pendingSection" class="card" style="display:none; text-align:center;">
+                <h2 style="color:var(--warning);">⏳ حسابك قيد المراجعة</h2>
+                <p style="margin-top:10px; font-size:14px; color:var(--muted-text);">تم استلام بياناتك وصور البطاقة والرخصة. ستتمكن من استقبال الطلبات فور موافقة الإدارة.</p>
+            </div>
+
+            <div id="workSection" style="display:none;">
+                <div class="card" style="padding:12px;">
+                    <div class="map-header-bar">
+                        <strong style="font-size:14px;">📍 موقعي الحالي والطلبات المجاورة</strong>
+                        <div class="map-actions">
+                            <button class="btn-sm-loc" onclick="refreshHighAccuracyGPS()">📡 تحديث GPS</button>
+                            <button id="manualPickBtn" class="btn-sm-loc" onclick="toggleManualPinMode()">📌 تحديد يدوياً</button>
+                            <button class="btn-sm-loc" onclick="centerOnMyLocation()">🎯 توسيط</button>
+                        </div>
+                    </div>
+                    <div id="driverMap"></div>
+                    <div class="gps-status-bar">
+                        <span id="gpsAccuracyLabel">📡 جاري التقاط أدق إشارة GPS...</span>
+                        <span id="gpsCoordsLabel" dir="ltr">28.10990, 30.75030</span>
+                    </div>
+                </div>
+
+                <div id="currentTripCard" class="card" style="display:none; border: 2px solid var(--primary);">
+                    <h3 style="color:var(--primary); margin-bottom:8px;">🚀 رحلة قيد التنفيذ</h3>
+                    <p id="tripCustomerInfo" style="font-size:14px; margin-bottom:6px;"></p>
+                    <p id="tripDetailsInfo" style="font-size:14px; margin-bottom:10px;"></p>
+                    <div style="display:flex; gap:8px; margin-bottom:8px;">
+                        <a id="callCustBtn" href="#" class="btn btn-dark" style="text-align:center; text-decoration:none;">📞 اتصال بالعميل</a>
+                        <a id="navCustBtn" href="#" target="_blank" class="btn btn-primary" style="text-align:center; text-decoration:none;">🗺️ موقع الاستلام</a>
+                    </div>
+                    <button id="startTripBtn" class="btn btn-success" onclick="updateTripStatus('started')">▶️ بدء الرحلة</button>
+                    <button id="endTripBtn" class="btn btn-danger" style="display:none;" onclick="completeTrip()">🏁 إنهاء الرحلة</button>
+                </div>
+
+                <div id="availableOrdersArea">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h3 style="font-size:16px;">📦 طلبات بجوارك الآن</h3>
+                        <span id="nearbyCountBadge" style="font-size:12px; color:var(--muted-text); font-weight:700;">0 طلب</span>
+                    </div>
+                    <div id="ordersContainer">جاري البحث عن طلبات بجوارك...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, set, push, onValue, update, get, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            databaseURL: "https://meshwary-7037d-default-rtdb.europe-west1.firebasedatabase.app"
+        };
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        let driverPhone = localStorage.getItem('meshwary_driver_phone');
+        let driverData = null;
+        let currentCoords = [28.1099, 30.7503];
+        let bestAccuracyMeters = null;
+        let isManualPinMode = false;
+        let manualOverrideActive = false;
+        let commissionRate = 15;
+        let adminWhatsapp = "201000000000";
+        let depositNumber = "01000000000";
+        let activeTripId = null;
+        let activeTripData = null;
+        let latestOrdersMap = {};
+        let rejectedOrders = JSON.parse(localStorage.getItem('meshwary_rejected') || '[]');
+        let notifiedOrders = new Set();
+        let map = null;
+        let myMarker = null;
+        let myRangeCircle = null;
+        let ordersMarkersLayer = null;
+        let sessionStarted = false;
+        let geoWatchId = null;
+        let gpsRetryTimer = null;
+
+        if (localStorage.getItem('meshwary_drv_dark') === 'true') {
+            document.body.classList.add('dark-mode');
+            document.getElementById('themeText').innerText = 'الوضع النهاري';
+        }
+
+        window.switchDrvAuthTab = (tab) => {
+            document.getElementById('tabDrvLogin').classList.toggle('active', tab === 'login');
+            document.getElementById('tabDrvRegister').classList.toggle('active', tab === 'register');
+            document.getElementById('drvLoginForm').style.display = tab === 'login' ? 'block' : 'none';
+            document.getElementById('drvRegisterForm').style.display = tab === 'register' ? 'block' : 'none';
+        };
+
+        window.switchWalletMode = (mode) => {
+            document.getElementById('tabWalletDeposit').classList.toggle('active', mode === 'deposit');
+            document.getElementById('tabWalletWithdraw').classList.toggle('active', mode === 'withdraw');
+            document.getElementById('walletDepositPanel').style.display = mode === 'deposit' ? 'block' : 'none';
+            document.getElementById('walletWithdrawPanel').style.display = mode === 'withdraw' ? 'block' : 'none';
+        };
+
+        function distanceKm(lat1, lon1, lat2, lon2) {
+            if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
+            const R = 6371;
+            const dLat = (Number(lat2) - Number(lat1)) * Math.PI / 180;
+            const dLon = (Number(lon2) - Number(lon1)) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(Number(lat1) * Math.PI / 180) * Math.cos(Number(lat2) * Math.PI / 180) *
+                      Math.sin(dLon / 2) ** 2;
+            return Number((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+        }
+
+        function playOrderAlert() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.35);
+            } catch (e) {}
+        }
+
+        function compressImage(file) {
+            return new Promise((resolve) => {
+                if (!file) return resolve("");
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxW = 500;
+                        const scale = maxW / img.width;
+                        canvas.width = maxW;
+                        canvas.height = img.height * scale;
+                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.6));
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        window.registerDriver = async () => {
+            const name = document.getElementById('drvName').value.trim();
+            const phone = document.getElementById('drvPhone').value.trim();
+            const password = document.getElementById('drvPass').value.trim();
+            const vehicleType = document.getElementById('drvVehicle').value;
+            const idFile = document.getElementById('idCardFile').files[0];
+            const licFile = document.getElementById('licenseFile').files[0];
+
+            if (!name || phone.length < 10 || password.length < 4) {
+                return alert("أدخل الاسم ورقم الهاتف الصحيح والرقم السري (4 أحرف على الأقل)");
+            }
+
+            const existing = await get(ref(db, `drivers/${phone}`));
+            if (existing.exists()) {
+                return alert("رقم الهاتف مسجل بالفعل، قم بتسجيل الدخول.");
+            }
+
+            const idCardImg = await compressImage(idFile);
+            const licenseImg = await compressImage(licFile);
+
+            await set(ref(db, `drivers/${phone}`), {
+                name, phone, password, vehicleType, idCardImg, licenseImg,
+                status: 'pending',
+                online: true,
+                wallet: 0,
+                rating: 5.0,
+                lat: currentCoords[0],
+                lng: currentCoords[1]
+            });
+
+            localStorage.setItem('meshwary_driver_phone', phone);
+            driverPhone = phone;
+            initDriverSession();
+        };
+
+        window.loginDriver = async () => {
+            const phone = document.getElementById('loginDrvPhone').value.trim();
+            const password = document.getElementById('loginDrvPass').value.trim();
+            if (!phone || !password) return alert("أدخل رقم الهاتف والرقم السري");
+
+            const snap = await get(ref(db, `drivers/${phone}`));
+            if (!snap.exists()) return alert("هذا الرقم غير مسجل ككابتن.");
+            const d = snap.val();
+            if (d.password && d.password !== password) return alert("الرقم السري غير صحيح!");
+            if (d.status === 'banned') return alert("تم إيقاف حسابك من الإدارة.");
+
+            localStorage.setItem('meshwary_driver_phone', phone);
+            driverPhone = phone;
+            initDriverSession();
+        };
+
+        window.logoutDriver = () => {
+            localStorage.removeItem('meshwary_driver_phone');
+            document.getElementById('appShell').classList.remove('authenticated');
+            document.getElementById('authScreen').style.display = 'flex';
+            location.reload();
+        };
+
+        window.toggleSidebar = () => {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('sidebarOverlay').classList.toggle('active');
+        };
+
+        window.openModal = (id) => {
+            toggleSidebar();
+            document.getElementById(id).style.display = 'flex';
+        };
+
+        window.closeModal = (id) => {
+            document.getElementById(id).style.display = 'none';
+        };
+
+        window.openAvailableOrders = async () => {
+            toggleSidebar();
+            if (driverPhone && driverData?.online === false) {
+                await update(ref(db, `drivers/${driverPhone}`), { online: true });
+            }
+            document.getElementById('availableOrdersArea')?.scrollIntoView({ behavior: 'smooth' });
+        };
+
+        window.openDriverOrdersModal = () => {
+            toggleSidebar();
+            renderDriverOrdersModal();
+            document.getElementById('drvOrdersModal').style.display = 'flex';
+        };
+
+        function renderDriverOrdersModal() {
+            const container = document.getElementById('drvOrdersList');
+            if (!container) return;
+            const myOrders = Object.entries(latestOrdersMap)
+                .filter(([, o]) => o.driverId === driverPhone)
+                .reverse();
+
+            if (!myOrders.length) {
+                container.innerHTML = '<p style="text-align:center; color:var(--muted-text);">لا توجد طلبات مسجلة لحسابك حتى الآن.</p>';
+                return;
+            }
+
+            const statusLabels = {
+                pending: 'قيد الانتظار ⏳',
+                accepted: 'مقبول 🛵',
+                started: 'جاري التنفيذ 🚀',
+                completed: 'مكتمل ✅',
+                cancelled: 'ملغي ❌'
+            };
+
+            container.innerHTML = myOrders.map(([id, o]) => {
+                const net = (Number(o.price || 0) * (1 - commissionRate / 100)).toFixed(1);
+                return `
+                    <div class="order-detail-item">
+                        <div style="display:flex; justify-content:space-between;">
+                            <strong>طلب #${id.slice(-5)} • ${o.customerName || 'عميل'}</strong>
+                            <b style="color:var(--primary);">${o.price || 0} ج.م</b>
+                        </div>
+                        <div>📞 هاتف العميل: <b>${o.customerPhone || '-'}</b></div>
+                        <div>📏 المسافة: <b>${o.distance || 0} كم</b> | صافي ربحك: <b style="color:var(--success);">${net} ج.م</b></div>
+                        <div>📝 التفاصيل: ${o.details || 'بدون تفاصيل'}</div>
+                        <div>📌 الحالة: <b>${statusLabels[o.status] || o.status}</b></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.copyDrvDepositNumber = () => {
+            const num = document.getElementById('drvDepositNumber').innerText;
+            navigator.clipboard?.writeText(num);
+            alert("تم نسخ رقم الإيداع: " + num);
+        };
+
+        window.submitDriverDeposit = async () => {
+            const amount = Number(document.getElementById('drvDepositAmount').value);
+            const senderRef = document.getElementById('drvDepositRef').value.trim();
+            if (!amount || amount <= 0) return alert("أدخل مبلغ الإيداع بشكل صحيح");
+
+            const targetNum = depositNumber || '01000000000';
+            const reqRef = push(ref(db, 'driverDepositRequests'));
+            await set(reqRef, {
+                driverId: driverPhone,
+                driverName: driverData?.name || 'كابتن',
+                driverPhone: driverPhone,
+                amount: amount,
+                targetNumber: targetNum,
+                senderRef: senderRef || 'غير مذكور',
+                status: 'pending',
+                createdAt: Date.now()
+            });
+
+            document.getElementById('drvDepositAmount').value = '';
+            document.getElementById('drvDepositRef').value = '';
+            alert(`تم إرسال طلب الإيداع بمبلغ ${amount} ج.م إلى رقم الإيداع (${targetNum}).`);
+        };
+
+        window.submitDriverWithdraw = async () => {
+            const amount = Number(document.getElementById('drvWithdrawAmount').value);
+            const targetAccount = document.getElementById('drvWithdrawTarget').value.trim() || driverPhone;
+            const currentWallet = Number(driverData?.wallet || 0);
+
+            if (!amount || amount <= 0) return alert("أدخل مبلغ السحب بشكل صحيح");
+            if (amount > currentWallet) return alert(`رصيد المحفظة الحالي (${currentWallet.toFixed(1)} ج.م) غير كافٍ لسحب هذا المبلغ.`);
+
+            const reqRef = push(ref(db, 'driverWithdrawRequests'));
+            await set(reqRef, {
+                driverId: driverPhone,
+                driverName: driverData?.name || 'كابتن',
+                driverPhone: driverPhone,
+                amount: amount,
+                targetAccount: targetAccount,
+                status: 'pending',
+                createdAt: Date.now()
+            });
+
+            document.getElementById('drvWithdrawAmount').value = '';
+            document.getElementById('drvWithdrawTarget').value = '';
+            alert(`تم إرسال طلب السحب بمبلغ ${amount} ج.م إلى ${targetAccount}.`);
+        };
+
+        function listenDriverWalletRequests() {
+            if (!driverPhone) return;
+            const stMap = {
+                pending: '<span style="color:var(--warning);">قيد التأكيد ⏳</span>',
+                approved: '<span style="color:var(--success);">تم التنفيذ ✅</span>',
+                rejected: '<span style="color:var(--danger);">مرفوض ❌</span>'
+            };
+
+            onValue(ref(db, 'driverDepositRequests'), (snap) => {
+                const container = document.getElementById('myDriverDeposits');
+                if (!container) return;
+                if (!snap.exists()) { container.innerHTML = ''; return; }
+                const list = Object.values(snap.val()).filter(r => r.driverPhone === driverPhone).reverse();
+                if (!list.length) { container.innerHTML = ''; return; }
+                container.innerHTML = '<h5 style="margin-bottom:6px; font-size:13px;">طلبات الإيداع السابقة:</h5>' + list.slice(0, 4).map(r => `
+                    <div class="order-detail-item" style="display:flex; justify-content:space-between; align-items:center;">
+                        <div><b>${r.amount} ج.م</b> <small style="color:var(--muted-text);">(${r.targetNumber})</small></div>
+                        <small><b>${stMap[r.status] || r.status}</b></small>
+                    </div>
+                `).join('');
+            });
+
+            onValue(ref(db, 'driverWithdrawRequests'), (snap) => {
+                const container = document.getElementById('myDriverWithdraws');
+                if (!container) return;
+                if (!snap.exists()) { container.innerHTML = ''; return; }
+                const list = Object.values(snap.val()).filter(r => r.driverPhone === driverPhone).reverse();
+                if (!list.length) { container.innerHTML = ''; return; }
+                container.innerHTML = '<h5 style="margin-bottom:6px; font-size:13px;">طلبات السحب السابقة:</h5>' + list.slice(0, 4).map(r => `
+                    <div class="order-detail-item" style="display:flex; justify-content:space-between; align-items:center;">
+                        <div><b>${r.amount} ج.م</b> <small style="color:var(--muted-text);">(${r.targetAccount})</small></div>
+                        <small><b>${stMap[r.status] || r.status}</b></small>
+                    </div>
+                `).join('');
+            });
+        }
+
+        window.toggleDarkMode = () => {
+            const isDark = document.body.classList.toggle('dark-mode');
+            localStorage.setItem('meshwary_drv_dark', isDark);
+            document.getElementById('themeText').innerText = isDark ? 'الوضع النهاري' : 'الوضع الليلي';
+        };
+
+        window.contactWhatsApp = () => {
+            window.open(`https://wa.me/${adminWhatsapp}?text=مرحباً إدارة مشواري، أنا كابتن وأحتاج مساعدة.`, '_blank');
+        };
+
+        window.toggleOnlineStatus = async () => {
+            if (!driverPhone || !driverData) return;
+            const nextOnline = !(driverData.online !== false);
+            await update(ref(db, `drivers/${driverPhone}`), { online: nextOnline });
+        };
+
+        function updateDriverUI() {
+            if (!driverData) return;
+            const wal = Number(driverData.wallet || 0);
+            const isOn = driverData.online !== false;
+
+            document.getElementById('sideDrvName').innerText = driverData.name || 'كابتن';
+            document.getElementById('sideDrvPhone').innerText = driverData.phone || driverPhone;
+            document.getElementById('sideDrvWallet').innerText = wal.toFixed(1);
+            document.getElementById('modalDrvWallet').innerText = wal.toFixed(1);
+
+            document.getElementById('profDrvName').innerText = driverData.name || '';
+            document.getElementById('profDrvPhone').innerText = driverData.phone || driverPhone;
+            document.getElementById('profDrvVehicle').innerText = driverData.vehicleType === 'tuktuk' ? 'توكتك 🛺' : 'موتوسيكل 🛵';
+            document.getElementById('profDrvRating').innerText = `⭐ ${driverData.rating || '5.0'}`;
+            document.getElementById('profDrvStatus').innerText = driverData.status === 'approved' ? 'مُفعّل ✅' : 'قيد المراجعة ⏳';
+
+            const hBtn = document.getElementById('headerOnlineBtn');
+            hBtn.innerText = isOn ? 'متاح الآن' : 'غير متاح';
+            hBtn.className = `online-toggle-btn ${isOn ? 'is-online' : 'is-offline'}`;
+        }
+
+        if (driverPhone) initDriverSession();
+
+        function initDriverSession() {
+            document.getElementById('authScreen').style.display = 'none';
+            document.getElementById('appShell').classList.add('authenticated');
+            listenDriverWalletRequests();
+
+            onValue(ref(db, 'settings'), (snap) => {
+                const s = snap.val();
+                if (s) {
+                    if (s.commission) commissionRate = Number(s.commission);
+                    if (s.whatsapp) adminWhatsapp = s.whatsapp;
+                    if (s.depositNumber) {
+                        depositNumber = s.depositNumber;
+                        document.getElementById('drvDepositNumber').innerText = depositNumber;
+                    }
+                }
+            });
+
+            onValue(ref(db, `drivers/${driverPhone}`), (snap) => {
+                driverData = snap.val();
+                if (!driverData) return logoutDriver();
+                updateDriverUI();
+
+                if (driverData.status === 'banned') {
+                    alert("تم إيقاف حسابك من الإدارة.");
+                    return logoutDriver();
+                } else if (driverData.status === 'pending') {
+                    document.getElementById('pendingSection').style.display = 'block';
+                    document.getElementById('workSection').style.display = 'none';
+                } else if (driverData.status === 'approved') {
+                    document.getElementById('pendingSection').style.display = 'none';
+                    document.getElementById('workSection').style.display = 'block';
+                    if (!sessionStarted) {
+                        sessionStarted = true;
+                        startGPS();
+                        listenOrders();
+                    }
+                }
+            });
+        }
+
+        function updateGpsLabels(lat, lng, accuracy, isManual = false) {
+            const accEl = document.getElementById('gpsAccuracyLabel');
+            const coordsEl = document.getElementById('gpsCoordsLabel');
+            if (coordsEl) {
+                coordsEl.innerText = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
+            }
+            if (accEl) {
+                if (isManual) {
+                    accEl.innerText = '📌 موقع محدد يدوياً بدقة';
+                } else if (accuracy != null) {
+                    const accRounded = Math.round(accuracy);
+                    accEl.innerText = `📡 دقة الموقع: ±${accRounded} متر`;
+                }
+            }
+        }
+
+        window.centerOnMyLocation = () => {
+            if (map) {
+                map.setView(currentCoords, 16);
+                myMarker?.openPopup();
+            }
+        };
+
+        window.toggleManualPinMode = () => {
+            isManualPinMode = !isManualPinMode;
+            const btn = document.getElementById('manualPickBtn');
+            if (btn) {
+                btn.classList.toggle('picking', isManualPinMode);
+                btn.innerText = isManualPinMode ? '✅ انقر على موقعك' : '📌 تحديد يدوياً';
+            }
+            if (isManualPinMode) {
+                alert("اضغط على موقعك الدقيق فوق الخريطة لتثبيته فوراً.");
+            }
+        };
+
+        window.refreshHighAccuracyGPS = () => {
+            manualOverrideActive = false;
+            bestAccuracyMeters = null;
+            const accEl = document.getElementById('gpsAccuracyLabel');
+            if (accEl) accEl.innerText = '📡 جاري التقاط أدق إشارة GPS...';
+
+            if (!navigator.geolocation) {
+                return alert("الجهاز لا يدعم تحديد الموقع الجغرافي.");
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => applyGeoPosition(pos, true),
+                () => {
+                    navigator.geolocation.getCurrentPosition(
+                        (pos2) => applyGeoPosition(pos2, true),
+                        () => alert("تعذر التقاط GPS تلقائياً. تأكد من تفعيل الموقع في الهاتف أو استخدم «تحديد يدوياً» على الخريطة."),
+                        { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+                    );
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        };
+
+        window.focusOrderOnMap = (lat, lng, label) => {
+            if (!map || lat == null || lng == null) return;
+            map.setView([Number(lat), Number(lng)], 16);
+            L.popup().setLatLng([Number(lat), Number(lng)]).setContent(`<b>📍 موقع الطلب:</b> ${label || ''}`).openOn(map);
+            document.getElementById('driverMap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        function updateDriverLocationMarker(lat, lng, accuracy = null, isManual = false, shouldRecenter = false) {
+            currentCoords = [Number(lat), Number(lng)];
+            updateGpsLabels(currentCoords[0], currentCoords[1], accuracy, isManual);
+            if (!map) return;
+
+            const drvIcon = L.divIcon({
+                html: `<div style="font-size:28px; filter:drop-shadow(0 2px 4px rgba(0,0,0,0.35));">${driverData?.vehicleType === 'tuktuk' ? '🛺' : '🛵'}</div>`,
+                className: ''
+            });
+
+            const circleRadius = isManual ? 250 : Math.min(Math.max(Number(accuracy) || 300, 150), 1500);
+
+            if (!myMarker) {
+                myMarker = L.marker(currentCoords, { icon: drvIcon, draggable: true }).addTo(map).bindPopup("📍 موقعي الحالي");
+                myMarker.on('dragend', (ev) => {
+                    const p = ev.target.getLatLng();
+                    manualOverrideActive = true;
+                    updateDriverLocationMarker(p.lat, p.lng, 10, true, false);
+                    update(ref(db, `drivers/${driverPhone}`), { lat: p.lat, lng: p.lng });
+                    renderOrdersFeed();
+                });
+                myRangeCircle = L.circle(currentCoords, { radius: circleRadius, color: '#ff6b00', fillColor: '#ff6b00', fillOpacity: 0.08, weight: 1.5 }).addTo(map);
+            } else {
+                myMarker.setIcon(drvIcon).setLatLng(currentCoords);
+                myRangeCircle?.setLatLng(currentCoords).setRadius(circleRadius);
+            }
+
+            if (shouldRecenter) {
+                map.setView(currentCoords, 16);
+            }
+        }
+
+        function applyGeoPosition(pos, forceUpdate = false) {
+            if (manualOverrideActive && !forceUpdate) return;
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            const acc = pos.coords.accuracy ?? 100;
+
+            const isBetter = bestAccuracyMeters == null || acc <= bestAccuracyMeters * 1.15 || acc <= 25;
+            if (!forceUpdate && !isBetter && bestAccuracyMeters <= 30) return;
+
+            if (bestAccuracyMeters == null || acc < bestAccuracyMeters) {
+                bestAccuracyMeters = acc;
+            }
+
+            const shouldCenter = forceUpdate || acc <= 60;
+            updateDriverLocationMarker(lat, lng, bestAccuracyMeters, false, shouldCenter);
+            update(ref(db, `drivers/${driverPhone}`), { lat, lng, accuracy: Math.round(acc) });
+            renderOrdersFeed();
+        }
+
+        function startGPS() {
+            const initLat = driverData?.lat || currentCoords[0];
+            const initLng = driverData?.lng || currentCoords[1];
+            currentCoords = [initLat, initLng];
+
+            if (!map) {
+                map = L.map('driverMap').setView(currentCoords, 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+                ordersMarkersLayer = L.layerGroup().addTo(map);
+                updateDriverLocationMarker(initLat, initLng, driverData?.accuracy || null, false, false);
+
+                map.on('click', (e) => {
+                    if (!isManualPinMode) return;
+                    isManualPinMode = false;
+                    const btn = document.getElementById('manualPickBtn');
+                    if (btn) {
+                        btn.classList.remove('picking');
+                        btn.innerText = '📌 تحديد يدوياً';
+                    }
+                    manualOverrideActive = true;
+                    updateDriverLocationMarker(e.latlng.lat, e.latlng.lng, 10, true, true);
+                    update(ref(db, `drivers/${driverPhone}`), { lat: e.latlng.lat, lng: e.latlng.lng, accuracy: 10 });
+                    renderOrdersFeed();
+                });
+            }
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => applyGeoPosition(pos, true),
+                    () => {
+                        navigator.geolocation.getCurrentPosition(
+                            (pos2) => applyGeoPosition(pos2, true),
+                            () => {},
+                            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+                        );
+                    },
+                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+                );
+
+                if (geoWatchId != null) navigator.geolocation.clearWatch(geoWatchId);
+                geoWatchId = navigator.geolocation.watchPosition(
+                    (pos) => applyGeoPosition(pos, false),
+                    () => {},
+                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+                );
+
+                if (gpsRetryTimer) clearInterval(gpsRetryTimer);
+                gpsRetryTimer = setInterval(() => {
+                    if (!manualOverrideActive && (bestAccuracyMeters == null || bestAccuracyMeters > 50)) {
+                        navigator.geolocation.getCurrentPosition(
+                            (pos) => applyGeoPosition(pos, false),
+                            () => {},
+                            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                        );
+                    }
+                }, 20000);
+            }
+        }
+
+        function renderOrdersFeed() {
+            const orders = latestOrdersMap || {};
+            const container = document.getElementById('ordersContainer');
+            if (!container) return;
+
+            if (ordersMarkersLayer) ordersMarkersLayer.clearLayers();
+            container.innerHTML = '';
+            activeTripId = null;
+            activeTripData = null;
+
+            let shouldBeep = false;
+            const nearbyItems = [];
+
+            Object.keys(orders).forEach(id => {
+                const o = orders[id];
+                if (!o) return;
+
+                if (o.driverId === driverPhone && (o.status === 'accepted' || o.status === 'started')) {
+                    activeTripId = id;
+                    activeTripData = o;
+                    showCurrentTrip(id, o);
+                }
+
+                const targetedToOther = o.targetDriverId && o.targetDriverId !== driverPhone;
+                if (driverData?.online !== false && !targetedToOther && o.status === 'pending' && o.vehicleType === driverData.vehicleType && !rejectedOrders.includes(id)) {
+                    const pLat = o.pickup?.lat;
+                    const pLng = o.pickup?.lng;
+                    const distFromMe = distanceKm(currentCoords[0], currentCoords[1], pLat, pLng);
+                    nearbyItems.push({ id, o, distFromMe, pLat, pLng });
+                }
+            });
+
+            nearbyItems.sort((a, b) => (a.distFromMe ?? 9999) - (b.distFromMe ?? 9999));
+            document.getElementById('nearbyCountBadge').innerText = `${nearbyItems.length} طلب`;
+
+            nearbyItems.forEach(({ id, o, distFromMe, pLat, pLng }) => {
+                if (!notifiedOrders.has(id)) {
+                    notifiedOrders.add(id);
+                    shouldBeep = true;
+                }
+
+                if (ordersMarkersLayer && pLat != null && pLng != null) {
+                    const orderPin = L.divIcon({
+                        html: `<div style="font-size:24px;">🟢</div>`,
+                        className: ''
+                    });
+                    L.marker([Number(pLat), Number(pLng)], { icon: orderPin })
+                        .addTo(ordersMarkersLayer)
+                        .bindPopup(`<b>طلب ${o.customerName || 'عميل'}</b><br>${o.price} ج.م • ${distFromMe != null ? distFromMe + ' كم عنك' : ''}`);
+                }
+
+                const distText = distFromMe != null ? `يبعد عنك ${distFromMe} كم` : `مسافة الرحلة ${o.distance || 0} كم`;
+
+                container.innerHTML += `
+                    <div class="card nearby-order-card" onclick="focusOrderOnMap(${pLat ?? 'null'}, ${pLng ?? 'null'}, '${(o.customerName || '').replace(/'/g, '')}')">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+                            <strong>👤 ${o.customerName || 'عميل'}</strong>
+                            <span style="color:var(--primary); font-weight:800; font-size:15px;">${o.price} ج.م</span>
+                        </div>
+                        <div style="margin-bottom:6px;">
+                            <span class="nearby-badge">📍 ${distText}</span>
+                        </div>
+                        <p style="font-size:13px; color:var(--muted-text); margin-bottom:4px;">📏 مسافة المشوار: ${o.distance || 0} كم</p>
+                        <p style="font-size:13px; margin-bottom:10px;">📝 ${o.details || 'توصيل طلب'}</p>
+                        <div style="display:flex; gap:8px;" onclick="event.stopPropagation()">
+                            <button class="btn btn-success" onclick="acceptOrder('${id}')">✅ قبول الطلب</button>
+                            <button class="btn btn-danger" onclick="rejectOrder('${id}')">❌ رفض</button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            if (shouldBeep) playOrderAlert();
+
+            if (document.getElementById('drvOrdersModal')?.style.display === 'flex') {
+                renderDriverOrdersModal();
+            }
+
+            if (activeTripId) {
+                document.getElementById('currentTripCard').style.display = 'block';
+                document.getElementById('availableOrdersArea').style.display = 'none';
+            } else {
+                document.getElementById('currentTripCard').style.display = 'none';
+                document.getElementById('availableOrdersArea').style.display = 'block';
+                if (!container.innerHTML) {
+                    container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted-text);">${driverData?.online === false ? 'أنت حالياً في وضع غير متاح.' : 'لا توجد طلبات مجاورة حالياً...'}</div>`;
+                }
+            }
+        }
+
+        function listenOrders() {
+            onValue(ref(db, 'orders'), (snap) => {
+                latestOrdersMap = snap.val() || {};
+                renderOrdersFeed();
+            });
+        }
+
+        function showCurrentTrip(id, o) {
+            const payText = o.paymentMethod === 'wallet' ? 'مدفوع بالمحفظة 💳' : `${o.price} ج.م نقداً 💵`;
+            document.getElementById('tripCustomerInfo').innerHTML = `العميل: <b>${o.customerName}</b> | السعر: <b>${payText}</b>`;
+            document.getElementById('tripDetailsInfo').innerText = `التفاصيل: ${o.details || 'بدون ملاحظات'}`;
+            document.getElementById('callCustBtn').href = `tel:${o.customerPhone}`;
+            document.getElementById('navCustBtn').href = `https://www.google.com/maps/dir/?api=1&destination=${o.pickup.lat},${o.pickup.lng}`;
+
+            if (o.status === 'accepted') {
+                document.getElementById('startTripBtn').style.display = 'block';
+                document.getElementById('endTripBtn').style.display = 'none';
+            } else if (o.status === 'started') {
+                document.getElementById('startTripBtn').style.display = 'none';
+                document.getElementById('endTripBtn').style.display = 'block';
+                document.getElementById('navCustBtn').href = `https://www.google.com/maps/dir/?api=1&destination=${o.dropoff.lat},${o.dropoff.lng}`;
+                document.getElementById('navCustBtn').innerText = '🗺️ موقع التوصيل';
+            }
+        }
+
+        window.acceptOrder = (id) => {
+            update(ref(db, `orders/${id}`), {
+                status: 'accepted',
+                acceptedAt: Date.now(),
+                driverId: driverPhone,
+                driverName: driverData.name,
+                driverPhone: driverPhone
+            });
+        };
+
+        window.rejectOrder = (id) => {
+            rejectedOrders.push(id);
+            localStorage.setItem('meshwary_rejected', JSON.stringify(rejectedOrders));
+            renderOrdersFeed();
+        };
+
+        window.updateTripStatus = (status) => {
+            if (!activeTripId) return;
+            const patch = { status };
+            if (status === 'started') patch.startedAt = Date.now();
+            update(ref(db, `orders/${activeTripId}`), patch);
+        };
+
+        window.completeTrip = async () => {
+            if (!activeTripId || !activeTripData) return;
+            if (!confirm('تأكيد إنهاء الرحلة؟')) return;
+
+            const tripPrice = Number(activeTripData.price || 0);
+            const appCut = Number(((tripPrice * commissionRate) / 100).toFixed(2));
+            const driverNet = Number((tripPrice - appCut).toFixed(2));
+            const isWalletPay = activeTripData.paymentMethod === 'wallet';
+
+            await update(ref(db, `orders/${activeTripId}`), {
+                status: 'completed',
+                completedAt: Date.now()
+            });
+
+            // إذا الدفع محفظة: يُضاف صافي ربح الكابتن لمحفظته
+            // إذا الدفع كاش: الكابتن استلم الكاش كاملاً فيُخصم فقط نصيب عمولة التطبيق من محفظته
+            const delta = isWalletPay ? driverNet : -appCut;
+            await runTransaction(ref(db, `drivers/${driverPhone}/wallet`), (cur) => {
+                return Number((Number(cur || 0) + delta).toFixed(2));
+            });
+        };
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
+            });
+        }
+    </script>
+</body>
+</html>
